@@ -27,9 +27,11 @@ def _interval(estimate: float, boots: np.ndarray) -> dict[str, float]:
     return {"estimate": float(estimate), "lo": float(lo), "hi": float(hi), "p": float(p)}
 
 
-def mae_gap(df: pd.DataFrame, a: str, b: str, n_boot: int = N_BOOT, seed: int = SEED) -> dict[str, float]:
-    """MAE of `a` minus MAE of `b` on the same rows. Negative means `a` is better."""
-    y = df["fantasy_points"]
+def mae_gap(
+    df: pd.DataFrame, a: str, b: str, n_boot: int = N_BOOT, seed: int = SEED, y: str = "fantasy_points"
+) -> dict[str, float]:
+    """MAE of `a` minus MAE of `b` against column `y`, on the same rows. Negative means `a` is better."""
+    y = df[y]
     weeks = df.assign(d=(df[a] - y).abs() - (df[b] - y).abs()).groupby(WEEK)["d"].agg(["sum", "count"])
     counts = week_resamples(len(weeks), n_boot, seed)
     boots = counts @ weeks["sum"].to_numpy() / (counts @ weeks["count"].to_numpy())

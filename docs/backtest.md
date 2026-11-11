@@ -446,6 +446,43 @@ higher because the blend rows are a different set; its coverage is what matters 
 - **With roles, the simulation earns more weight** in the mix (RB and WR 0.75, TE 0.5, QB 0.25):
   its usage splits now follow each team's role curves.
 
+## Team ratings for future lines (decision 0020)
+
+`nflm ratings-backtest`, run 2026-11-10. From the end of week N (N = 3 to 15), fit offense and
+defense ratings on the implied points of games through week N, then predict the closing lines
+of the same season's weeks N+1 to 17. The baseline is each team's average implied points so far
+this season. Tuned on 2012-2017 (378 settings, MAE of implied points): half-life 1.5 weeks,
+2 extra weeks between seasons, ridge penalty 0.1, all inside the grid.
+
+MAE, 2019-2025 (rows are team-games for implied points, games for spread and total):
+
+| Weeks ahead | Team-games | Implied, ratings | Implied, season avg | Gap (95% interval) | Spread, ratings | Spread, season avg | Total, ratings | Total, season avg |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2,688 | 1.52 | 2.30 | -0.78 (-0.84, -0.72) | 2.33 | 3.38 | 1.99 | 3.09 |
+| 2 | 2,690 | 1.74 | 2.39 | -0.65 (-0.72, -0.60) | 2.71 | 3.58 | 2.21 | 3.18 |
+| 3 | 2,484 | 1.87 | 2.46 | -0.59 (-0.66, -0.52) | 2.92 | 3.67 | 2.38 | 3.28 |
+| 4 | 2,284 | 1.98 | 2.52 | -0.54 (-0.61, -0.47) | 3.09 | 3.79 | 2.54 | 3.34 |
+| 5-6 | 3,968 | 2.14 | 2.59 | -0.46 (-0.53, -0.38) | 3.32 | 3.88 | 2.71 | 3.43 |
+| 7-9 | 4,464 | 2.36 | 2.71 | -0.35 (-0.44, -0.25) | 3.64 | 4.03 | 3.00 | 3.62 |
+| 10-14 | 3,292 | 2.72 | 2.98 | -0.26 (-0.38, -0.13) | 4.28 | 4.47 | 3.39 | 3.89 |
+| all | 21,870 | 2.10 | 2.59 | -0.49 (-0.56, -0.42) | 3.26 | 3.87 | 2.67 | 3.44 |
+
+One league-average number for every team misses implied points by 3.09 to 3.44.
+
+- **Ratings beat the season average at every horizon**, by 34% one week ahead and 9% at 10-14
+  weeks. Per decision 0020 they are used at every horizon (`use_through_weeks_ahead`: 14).
+- **The advantage comes from the opponent and the latest lines.** The season average ignores who a
+  team plays and weights week 1 like last week; the ratings adjust for both.
+- **A 1.5-week half-life** means the last two or three weeks of lines dominate. The market already
+  folds the season so far into each line, so older lines add little.
+- **Errors grow with distance** (implied 1.52 to 2.72): injuries and form changes the ratings
+  cannot see. A rest-of-season projection should expect less precise lines for later weeks.
+- The test is against closing lines, which know more than any line weeks out, so it measures how
+  well the ratings predict where the market ends up.
+
+Outputs (`output/ratings_backtests/<run>/`): `tuning_grid.csv` (every setting) and
+`by_horizon.csv` (the table above, plus a one-number league average).
+
 ## Things tried and dropped
 
 | Idea | Result | Why |

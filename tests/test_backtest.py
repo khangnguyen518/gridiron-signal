@@ -16,6 +16,14 @@ def test_flags_ranges_stale_when_model_changed():
     assert stale
 
 
+def test_keeps_team_ratings_without_marking_ranges_stale():
+    ratings = {"ratings": {"hl": 1.5, "gap": 2.0, "alpha": 0.1, "use_through_weeks_ahead": 14}}
+    card = {"params": {"hl_share": 2}}
+    full, stale = keep_sim_keys(card, {**card, **SIM, **ratings})
+    assert full["ratings"] == ratings["ratings"]
+    assert not stale
+
+
 def test_keeps_kdef_fits_and_they_never_make_ranges_stale():
     card = {"params": {"hl_share": 2}}
     full, stale = keep_sim_keys(card, {**card, "kdef": {"blend": {}}})

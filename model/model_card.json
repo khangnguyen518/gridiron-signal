@@ -2654,5 +2654,11 @@
       "DEF": 1.25,
       "K": 0.9
     }
+  },
+  "ratings": {
+    "hl": 1.5,
+    "gap": 2.0,
+    "alpha": 0.1,
+    "use_through_weeks_ahead": 14
   }
 }

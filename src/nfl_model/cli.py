@@ -4,6 +4,7 @@ uv run nflm backtest [--refresh] [--skip-tune]
 uv run nflm sim-backtest [--refresh]
 uv run nflm league [--league-id ID] [--user NAME] [--week N] [--refresh] [--discord]
 uv run nflm refresh [--force]
+uv run nflm ratings-backtest [--refresh]
 uv run nflm record-lines
 uv run nflm log-projections [--week N]
 uv run nflm kdef-backtest
@@ -33,6 +34,8 @@ def main() -> None:
 
     sb = sub.add_parser("sim-backtest", help="calibrate and test the game simulation's ranges")
     sb.add_argument("--refresh", action="store_true", help="re-read BigQuery instead of the cache")
+    rb = sub.add_parser("ratings-backtest", help="tune and test team ratings that estimate future lines")
+    rb.add_argument("--refresh", action="store_true", help="re-read BigQuery instead of the cache")
     sub.add_parser("record-lines", help="append a snapshot of Kalshi NFL markets and lines (for cron)")
     sub.add_parser(
         "kdef-backtest", help="test the kicker and defense models against Sleeper, write them to the card"
@@ -64,6 +67,10 @@ def main() -> None:
         from nfl_model import sim_backtest
 
         sim_backtest.main(refresh=args.refresh)
+    elif args.command == "ratings-backtest":
+        from nfl_model import ratings
+
+        ratings.main(refresh=args.refresh)
     elif args.command == "record-lines":
         import sys
 

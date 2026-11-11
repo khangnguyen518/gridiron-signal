@@ -51,6 +51,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/kdef_backtest.py` K/DEF walk-forward test against Sleeper, card fits
 - `src/nfl_model/simulate.py` game simulation, ranges (0012)
 - `src/nfl_model/sim_backtest.py` calibration and test of the ranges
+- `src/nfl_model/ratings.py`  team ratings from lines, for future games with no line (0020)
 - `model/model_card.json`     the live model (written by backtest, committed to deploy)
 - `deploy/`                   VM setup scripts, crontab, VM runbook (0010)
 - `tests/`                    pytest
@@ -66,6 +67,7 @@ A change that breaks a decision needs a new record first.
 - Log live projections (cron on the VM, daily 15:00 and Sunday 16:45 UTC): `uv run nflm log-projections`
 - Kickers and defenses: `uv run nflm kdef-backtest` (fits on 2010 to S-1, tests 2019-2025 against Sleeper, writes `kdef` into the model card)
 - Simulation ranges: `uv run nflm sim-backtest` (tunes on 2012-2018, tests 2019-2025, writes `sim`, `sim_tails`, `range_mix`, `residual_table` into the model card)
+- Team ratings for future lines: `uv run nflm ratings-backtest` (tunes on 2012-2017, tests 2019-2025, writes `ratings` into the model card)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check src tests --fix && uv run ruff format src tests`
 

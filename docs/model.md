@@ -302,6 +302,22 @@ lineup search then swaps a bench player into a starter's slot while win probabil
 more than 0.2 points; with shared draws, the comparison between two lineups is far less noisy
 than either number alone.
 
+## Team ratings for future lines (`ratings.py`, decision 0020)
+
+The first step toward rest-of-season projections. Kalshi lists about two weeks ahead and nflverse
+stores closing lines only, so later games need a line estimate. Each team gets an offense and a
+defense rating, fit on the implied points of games whose lines are known:
+
+```
+implied points (T vs O) = mu + home x is_home + off_T + def_O
+spread = T's implied - O's implied,  total = their sum
+```
+
+Weighted ridge regression: a game's weight halves every 1.5 weeks (`hl`), with 2 extra weeks
+between seasons (`gap`), and off and def shrink toward 0 with penalty 0.1 (`alpha`), tuned on
+2012-2017 (`model_card.json` under `ratings`). Relocated teams keep one rating. Results by weeks
+ahead are in `docs/backtest.md`. Not used by live projections yet.
+
 ## Not modeled yet
 - Teammates of a Questionable player: renormalization still counts him as fully playing.
 - Who absorbs vacated usage beyond "same position group, in proportion to current shares"
