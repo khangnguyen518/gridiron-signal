@@ -68,6 +68,7 @@ uv run nflm league                # this week's lineup, close calls, waiver targ
 uv run nflm league --week 8 --user "display name"
 uv run nflm league --refresh      # re-read BigQuery after new stats load
 uv run nflm league --discord      # post the summary to the Discord webhook too
+uv run nflm scout                 # how each league member drafts, from past drafts
 uv run nflm refresh               # check sports_db is fresh, then dbt build (cron on the VM)
 uv run nflm refresh --force       # build even if sports_db did not build in the last 30 hours
 uv run nflm record-lines          # append a snapshot of Kalshi lines and player props (hourly cron on the VM)
@@ -88,6 +89,7 @@ uv run pytest
 | [docs/model.md](docs/model.md) | every formula, tuned parameters, blend weights |
 | [docs/backtest.md](docs/backtest.md) | method, results by position and season, tuning findings |
 | [docs/league-tool.md](docs/league-tool.md) | `nflm league` usage, output, rules, Kalshi lines |
+| [docs/scouting-report.md](docs/scouting-report.md) | `nflm scout`: how member draft habits are measured and tested |
 | [docs/runbook.md](docs/runbook.md) | weekly refresh, retuning, troubleshooting |
 | [deploy/README.md](deploy/README.md) | daily refresh and Discord lineup posts on the shared VM |
 | [docs/decisions/](docs/decisions/README.md) | why each design choice was made |

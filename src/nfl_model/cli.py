@@ -8,6 +8,7 @@ uv run nflm ratings-backtest [--refresh]
 uv run nflm record-lines
 uv run nflm log-projections [--week N]
 uv run nflm kdef-backtest
+uv run nflm scout [--league-id ID] [--user NAME]
 """
 
 import argparse
@@ -28,6 +29,10 @@ def main() -> None:
     lg.add_argument("--week", type=int, help="NFL week (default: Sleeper's current week)")
     lg.add_argument("--refresh", action="store_true", help="re-read BigQuery instead of the cache")
     lg.add_argument("--discord", action="store_true", help="also post a summary to the alert webhook")
+
+    sc = sub.add_parser("scout", help="how each league member drafts, from the league's past drafts")
+    sc.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
+    sc.add_argument("--user", help="your Sleeper display name (default SLEEPER_USERNAME in .env)")
 
     rf = sub.add_parser("refresh", help="check sports_db freshness, then dbt build (for cron)")
     rf.add_argument("--force", action="store_true", help="build even if sports_db did not build recently")
@@ -57,6 +62,13 @@ def main() -> None:
         if not league_id:
             raise SystemExit("Pass --league-id or set SLEEPER_LEAGUE_ID in .env")
         league.run(league_id, args.user or config.SLEEPER_USERNAME, args.week, discord=args.discord)
+    elif args.command == "scout":
+        from nfl_model import config, scout
+
+        league_id = args.league_id or config.SLEEPER_LEAGUE_ID
+        if not league_id:
+            raise SystemExit("Pass --league-id or set SLEEPER_LEAGUE_ID in .env")
+        scout.run(league_id, args.user or config.SLEEPER_USERNAME)
     elif args.command == "refresh":
         import sys
 

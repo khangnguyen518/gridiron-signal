@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft scouting report</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#0b0c0e);--card:light-dark(#fff,#16181b);--fill:light-dark(#f0f1f3,#23262a);
+--ink:light-dark(#111315,#f3f4f5);--soft:light-dark(#5c6167,#a2a8af);--line:light-dark(#ebecef,#26292e);
+--up:light-dark(#0b7a48,#4ccf8c);--uptint:light-dark(#e9f6ef,#12291e);--shadow:light-dark(0 1px 2px #1113150a,0 0 0 1px #ffffff0a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.011em}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.15;font-weight:650;letter-spacing:-.03em}
+h2{font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+.wrap{max-width:1160px;margin:auto;padding:28px max(16px,3vw) 40px;display:grid;gap:20px}
+.soft{color:var(--soft)}.small{font-size:14px}
+header p{margin-top:8px;max-width:44em}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:var(--shadow)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:20px;align-items:start}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.top h2{overflow-wrap:anywhere}.top span{flex:none}
+.you{font-size:13px;font-weight:600;background:var(--uptint);color:var(--up);border-radius:7px;padding:1px 8px;margin-left:6px;letter-spacing:0}
+ul{list-style:none;margin:12px 0 0;padding:0}
+li{border-top:1px solid var(--line);padding-block:12px}
+li:last-child{padding-bottom:0}
+li strong{font-weight:600;display:block}
+.none{margin-top:12px}
+.maybe{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--fill);font-size:14px}
+.maybe b{display:block;font-weight:600}
+.scroll{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:right;padding:9px 10px;border-top:1px solid var(--line);white-space:nowrap}
+thead th{border:0;font-weight:500;color:var(--soft);white-space:normal;vertical-align:bottom;min-width:84px;line-height:1.35}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card);font-weight:600}
+.test th,.test td{border-top:2px solid var(--line);color:var(--soft)}
+td.hit{background:var(--uptint);color:var(--up);font-weight:600}
+</style>
+</head>
+<body>
+<noscript><p style="padding:16px;font-weight:600">Open this file in a browser to see it. This preview has JavaScript turned off.</p></noscript>
+<div class="wrap">
+  <header><h1>Draft scouting report</h1><p class="soft" id="intro"></p></header>
+  <div class="grid" id="cards"></div>
+  <section class="card"><h2>All habits</h2>
+    <p class="soft small">Each member's average per draft. Highlighted cells are the habits listed on the cards. The last row tests each habit: how much smaller the miss is on later drafts than when assuming everyone drafts like the league.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="All habits by member"><table id="all"></table></div></section>
+  <footer class="soft small" id="foot"></footer>
+</div>
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const fmt=(v,h)=>v==null||Number.isNaN(v)?"–":h.share?Math.round(v*100)+"%":v.toFixed(h.digits);
+const yr=(v,h)=>v==null?"–":h.share?Math.round(v*100)+"%":Number.isInteger(v)?String(v):v.toFixed(h.digits);
+const list=a=>new Intl.ListFormat("en").format(a);
+const weak=k=>!(D.habits[k].gain>0.005);
+const s=D.seasons;
+$("intro").textContent=`From ${s.length} league draft${s.length>1?"s":""}, ${s[0]} to ${s.at(-1)}. A habit is listed when a member clearly differs from the league, after allowing for how few drafts there are. Treat it as a nudge on top of ADP, not a prediction.`;
+$("cards").innerHTML=D.members.map(m=>{
+  const hits=Object.entries(m.habits).filter(([,x])=>x.reported).sort((a,b)=>weak(a[0])-weak(b[0])||b[1].confidence-a[1].confidence);
+  const li=hits.map(([k,x])=>{const h=D.habits[k];
+    return `<li><strong>${esc(x.gap>0?h.high:h.low)}</strong><div class="small">${esc(h.label)}: ${fmt(x.avg,h)}, league ${fmt(x.league,h)}</div><div class="small soft">By year: ${x.years.map(v=>yr(v,h)).join(", ")}</div>${weak(k)?'<div class="small soft">Weaker sign: this habit has not helped predict later drafts here.</div>':""}</li>`}).join("");
+  const fav=[...m.players.map(p=>`${esc(p.player)}, drafted ${p.seasons.length} times (${p.seasons.join(", ")})`),
+    ...m.teams.map(t=>`${esc(t.nfl_team)} players: ${t.picks} picks, about ${Math.round(t.expected)} expected`)];
+  const none=m.drafts===0?"No drafts in this league yet. Expect the league average."
+    :m.drafts<3?"Too few drafts to call a habit. Expect the league average."
+    :"No habit stands out from the league.";
+  return `<article class="card"><div class="top"><h2>${esc(m.name)}${m.you?'<span class="you">You</span>':""}</h2><span class="soft small">${m.drafts} draft${m.drafts===1?"":"s"}</span></div>${li?`<ul>${li}</ul>`:`<p class="soft none">${none}</p>`}${fav.length?`<div class="maybe"><b>Possible favorites</b>${fav.map(f=>`<div>${f}</div>`).join("")}</div>`:""}</article>`}).join("");
+const H=Object.entries(D.habits);
+$("all").innerHTML=`<thead><tr><th scope="col">Member</th>${H.map(([,h])=>`<th scope="col">${esc(h.label)}</th>`).join("")}</tr></thead><tbody>${D.members.map(m=>`<tr><th scope="row">${esc(m.name)}</th>${H.map(([k,h])=>{const x=m.habits[k];return `<td${x?.reported?' class="hit"':""}>${fmt(x?.avg,h)}</td>`}).join("")}</tr>`).join("")}<tr class="test"><th scope="row">Helps predict?</th>${H.map(([,h])=>`<td>${h.gain==null?"–":h.gain>0.005?"Yes, "+Math.round(h.gain*100)+"%":"No"}</td>`).join("")}</tr></tbody>`;
+$("foot").textContent=`Built ${new Date(D.built).toLocaleDateString([],{dateStyle:"medium"})}. Better-ADP players passed over covers rounds 1 to 10 and leaves out keepers, kickers and defenses. ADP from FantasyFootballCalculator, picks from Sleeper. Possible favorites are simple counts and can be chance.`;
+}
+</script>
+</body>
+</html>

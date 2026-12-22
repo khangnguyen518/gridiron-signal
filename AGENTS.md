@@ -40,6 +40,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/live.py`     projections for an upcoming week
 - `src/nfl_model/league.py`   Sleeper lineup, close calls, waivers
 - `src/nfl_model/screen.py`   the start/sit page built after each league run (template `start_sit.html`)
+- `src/nfl_model/scout.py`    how league members draft, from past drafts (template `scout.html`)
 - `src/nfl_model/lines.py`    Kalshi ladders to spread and total
 - `src/nfl_model/sleeper.py`  Sleeper API
 - `src/nfl_model/scoring.py`  league scoring
@@ -70,6 +71,7 @@ A change that breaks a decision needs a new record first.
 - Kickers and defenses: `uv run nflm kdef-backtest` (fits on 2010 to S-1, tests 2019-2025 against Sleeper, writes `kdef` into the model card)
 - Simulation ranges: `uv run nflm sim-backtest` (tunes on 2012-2018, tests 2019-2025, writes `sim`, `sim_tails`, `range_mix`, `residual_table` into the model card)
 - Team ratings for future lines: `uv run nflm ratings-backtest` (tunes on 2012-2017, tests 2019-2025, writes `ratings` into the model card)
+- Scouting report: `uv run nflm scout [--user NAME] [--league-id ID]` (writes `output/scout/scout.html`)
 - Draft board: `cd draft && uv run --group draft python dashboard_app/app.py` (port 8051, see `draft/README.md`)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check src tests --fix && uv run ruff format src tests`
