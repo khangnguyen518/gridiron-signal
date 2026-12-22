@@ -103,8 +103,8 @@ See `deploy/README.md` and decision 0010.
 5. Blend with Sleeper's projection using `model/model_card.json`, add the median shift and the
    matchup term, and discount Questionable players.
 6. Simulate games for each player's range and the matchup win probability.
-7. Pick the best lineup, list close calls and waiver targets, write CSVs, and post to Discord
-   with `--discord`.
+7. Put real scores on finished games and lock started players (0022). Pick the best lineup, list close
+   calls and waiver targets, write CSVs, and post to Discord with `--discord`.
 
 **`nflm log-projections`** re-reads BigQuery, runs steps 1 to 6 for the league in `.env`, and appends every player's
 row to `nflm_raw.projection_snapshots` for the forward test (decision 0019).

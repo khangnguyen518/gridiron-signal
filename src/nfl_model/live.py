@@ -82,6 +82,8 @@ def week_lines(tg: pd.DataFrame, season: int, week: int) -> tuple[pd.DataFrame, 
     except (requests.RequestException, KeyError, ValueError) as exc:  # Kalshi down must not block projections
         print(f"Kalshi lines unavailable ({exc}); using nflverse lines")
         kalshi = pd.DataFrame(columns=["game_id", "spread_line", "total_line"])
+    # An empty table has object columns, which would make every line non-numeric downstream
+    kalshi = kalshi.astype({"spread_line": float, "total_line": float})
     kalshi = kalshi.rename(columns={"spread_line": "k_home_spread", "total_line": "k_total"})
     wk = wk.merge(kalshi, on="game_id", how="left")
 

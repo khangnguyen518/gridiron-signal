@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 
-from nfl_model import config, kdef, screen, sleeper
+from nfl_model import config, data, kdef, screen, sleeper
 from nfl_model.live import load_model_card, project_week
 from nfl_model.simulate import SimParams, mix_with_residuals, rescale, simulate, stretch_tails
 
@@ -44,6 +44,7 @@ N_SIMS = 1000  # memory: the shared VM has 1 GB; paired comparisons keep win-pro
 # Standard deviation of points for kickers and defenses, which have no simulation or history
 # here: assumed, not backtested. Skill players without a simulation use historical misses.
 FALLBACK_SD = {"K": 4.0, "DEF": 5.5}
+GAME_LENGTH = pd.Timedelta(hours=3.5)  # after this a kicked-off game counts as final (0022)
 
 
 def build_player_table(
@@ -228,6 +229,62 @@ def player_draws(
     return draws
 
 
+def _locked(df: pd.DataFrame) -> pd.Series:
+    """Which rows' games have kicked off. All False on a table without results."""
+    if "locked" not in df:
+        return pd.Series(False, index=df.index)
+    return df["locked"].eq(True)  # an empty lineup slot has no value here
+
+
+def apply_results(
+    players: pd.DataFrame,
+    draws: np.ndarray,
+    games: pd.DataFrame,
+    points: dict[str, float],
+    now: pd.Timestamp,
+    everyone: pd.DataFrame,
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Replace projections with what has happened (decision 0022).
+
+    `games` is the week's team rows (team, opponent, kickoff_utc, points_scored), `points` Sleeper's
+    league-scored points per rostered player, `everyone` Sleeper's player list. Adds `locked` (the
+    game has kicked off) and `state` ("", "playing" or "final"). A final player's projection, range
+    and draws are his score. During a game they are his points so far plus the unplayed share of his
+    projection. Rostered players with no projection get a row, so their score and slot still count.
+    """
+    kickoffs = games.set_index("team")["kickoff_utc"]
+    loaded = set(games.loc[games["points_scored"].notna(), "team"])
+
+    missing = everyone[everyone["sleeper_id"].isin(set(points) - set(players["sleeper_id"]))]
+    if not missing.empty:
+        add = missing[missing["team"].map(kickoffs).le(now) | missing["sleeper_id"].map(points).ne(0)]
+        add = add.assign(proj=0.0, center=0.0, center_play=0.0, p10=0.0, p50=0.0, p90=0.0, flag="")
+        add["role_label"] = add["position"]
+        players = pd.concat([players, add], ignore_index=True)
+        draws = np.vstack([draws, np.zeros((len(add), draws.shape[1]), dtype=draws.dtype)])
+
+    players = players.copy()
+    kickoff = pd.to_datetime(players["team"].map(kickoffs), utc=True)
+    players["kickoff_utc"] = pd.to_datetime(players["kickoff_utc"], utc=True).fillna(kickoff)
+    opponent = players["team"].map(games.set_index("team")["opponent"])
+    players["opponent"] = players["opponent"].fillna(opponent)
+    score = players["sleeper_id"].map(points).astype(float)
+    # Points without a started game: he has since left the team he scored them for
+    moved = score.fillna(0).ne(0) & ~kickoff.le(now)
+    players["locked"] = kickoff.le(now) | moved
+    done = ((now - kickoff) / GAME_LENGTH).clip(0, 1).fillna(0.0)
+    done = done.mask(players["team"].isin(loaded) | moved, 1.0)
+    players["state"] = np.select([~players["locked"], done.ge(1)], ["", "final"], "playing")
+
+    known = players["locked"] & score.notna()
+    for i in np.flatnonzero(known):
+        draws[i] = score.iat[i] + (1 - done.iat[i]) * draws[i]
+    for col in ("proj", "center", "center_play", "p10", "p50", "p90"):
+        players.loc[known, col] = (score + (1 - done) * players[col])[known].round(2)
+    players.loc[known, "flag"] = players.loc[known, "state"].map({"final": "Final", "playing": "Playing"})
+    return players, draws
+
+
 def win_probability(mine: list[int], theirs: list[int], draws: np.ndarray) -> float:
     """P(my lineup outscores theirs), ties split, from the same simulated games."""
     a = draws[mine].sum(axis=0) if mine else np.zeros(draws.shape[1])
@@ -248,7 +305,9 @@ def max_win_lineup(
     its win probability."""
     # zip, not itertuples: itertuples renames columns that start with an underscore
     slots = [(str(slot), None if pd.isna(i) else int(i)) for slot, i in zip(lineup["slot"], lineup["_i"])]
-    pool = [int(i) for i, p in zip(bench["_i"], bench["proj"]) if p > 0]
+    fixed = _locked(lineup).to_list()  # started games: nobody leaves or enters these slots
+    open_bench = bench[~_locked(bench)]
+    pool = [int(i) for i, p in zip(open_bench["_i"], open_bench["proj"]) if p > 0]
     pos = players["position"].to_numpy()
 
     def starters(sl: list[tuple[str, int | None]]) -> list[int]:
@@ -259,6 +318,8 @@ def max_win_lineup(
     for _ in range(max_steps):
         best = (current, None, None)
         for k, (slot, out) in enumerate(slots):
+            if fixed[k]:
+                continue
             for b in pool:
                 if pos[b] not in SLOT_ELIGIBLE.get(slot, {slot}):
                     continue
@@ -282,15 +343,26 @@ def max_win_lineup(
     return pd.DataFrame(rows), swaps, current
 
 
-def optimal_lineup(roster: pd.DataFrame, slots: list[str]) -> pd.DataFrame:
+def optimal_lineup(roster: pd.DataFrame, slots: list[str], starters: list[str] | None = None) -> pd.DataFrame:
     """Fill the most restrictive slots first with the best eligible player. For Sleeper's
-    nested slot types (position, flex, superflex) this greedy order is optimal."""
-    order = sorted(slots, key=lambda s: len(SLOT_ELIGIBLE.get(s, {s})))
+    nested slot types (position, flex, superflex) this greedy order is optimal.
+
+    `starters` is the lineup set in Sleeper, one player ID per slot. Its players whose games have
+    kicked off keep their slots, and other players whose games have kicked off cannot be picked."""
+    locked = _locked(roster)
+    picks, open_slots = [], []
+    set_ids = (starters or []) + ["0"] * len(slots)
+    for slot, sid in zip(slots, set_ids):
+        row = roster[locked & roster["sleeper_id"].eq(sid)]
+        if row.empty:
+            open_slots.append(slot)
+        else:
+            picks.append({"slot": slot, **row.iloc[0].to_dict()})
+    order = sorted(open_slots, key=lambda s: len(SLOT_ELIGIBLE.get(s, {s})))
     # Rank on the blend before its median shift: a lineup total sums means, and the shift differs
     # by position, so ranking on the shifted projection would tilt FLEX picks (decision 0016)
     key = "center" if "center" in roster else "proj"
-    pool = roster.sort_values(key, ascending=False).copy()
-    picks = []
+    pool = roster[~locked].sort_values(key, ascending=False).copy()
     for slot in order:
         eligible = pool[pool["position"].isin(SLOT_ELIGIBLE.get(slot, {slot}))]
         if eligible.empty:
@@ -311,12 +383,13 @@ def close_calls(
     draws: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Bench players projected within 2 points of a starter whose slot they could fill,
-    with the matchup win probability either way when draws are given."""
+    with the matchup win probability either way when draws are given. Players whose games have
+    kicked off are in no close call."""
     rows = []
     starters = [int(x) for x in lineup["_i"].dropna()] if "_i" in lineup else []
     # iterrows, not itertuples: itertuples renames the "_i" column
-    for _, s in lineup.dropna(subset=["sleeper_id"]).iterrows():
-        for _, b in bench.iterrows():
+    for _, s in lineup[~_locked(lineup)].dropna(subset=["sleeper_id"]).iterrows():
+        for _, b in bench[~_locked(bench)].iterrows():
             if (
                 b["position"] in SLOT_ELIGIBLE.get(s["slot"], {s["slot"]})
                 and abs(s["proj"] - b["proj"]) <= CLOSE_CALL_POINTS
@@ -341,20 +414,24 @@ def waiver_targets(
     players: pd.DataFrame, rostered: set[str], lineup: pd.DataFrame, per_pos: int = 8
 ) -> pd.DataFrame:
     """Unrostered players by this week's projection, with the gain over the weakest
-    starter they could replace, recent usage, and Sleeper's 24-hour add trend."""
+    starter they could replace, recent usage, and Sleeper's 24-hour add trend. Leaves out players
+    whose games have kicked off, and positions with no slot left to fill."""
     trending = sleeper.trending_adds()
     free = players[
-        ~players["sleeper_id"].isin(rostered) & ~players["flag"].isin(OUT_STATUSES | {"bye"})
+        ~players["sleeper_id"].isin(rostered)
+        & ~players["flag"].isin(OUT_STATUSES | {"bye"})
+        & ~_locked(players)
     ].copy()
     free["adds_24h"] = free["sleeper_id"].map(trending).fillna(0).astype(int)
 
-    starters = lineup.dropna(subset=["sleeper_id"])
-
-    def weakest(position: str) -> float:
-        can = starters[[position in SLOT_ELIGIBLE.get(s, {s}) for s in starters["slot"]]]
-        return float(can["proj"].min()) if not can.empty else 0.0
-
-    free["upgrade"] = (free["proj"] - free["position"].map(weakest)).round(2)
+    open_slots = lineup[~_locked(lineup)]
+    weakest = {}  # an empty slot counts as 0 points
+    for position in free["position"].unique():
+        can = open_slots[[position in SLOT_ELIGIBLE.get(s, {s}) for s in open_slots["slot"]]]
+        if not can.empty:
+            weakest[position] = float(can["proj"].fillna(0.0).min())
+    free = free[free["position"].isin(weakest)]
+    free["upgrade"] = (free["proj"] - free["position"].map(weakest).astype(float)).round(2)
     free = free.sort_values("proj", ascending=False).groupby("position").head(per_pos)
     return free.sort_values(["upgrade", "proj"], ascending=False)
 
@@ -401,6 +478,8 @@ def discord_summary(
         flag = f"  [{r.flag}]" if isinstance(r.flag, str) and r.flag else ""
         name = r.name if isinstance(r.name, str) else "(empty)"
         rng = f"{r.p10:4.1f}-{r.p90:4.1f}" if pd.notna(getattr(r, "p10", None)) else ""
+        if getattr(r, "state", "") == "final":
+            rng = " " * 9
         lines.append(f"{r.slot:<10} {name:<22} {r.proj:5.1f}  {rng}{flag}")
     lines.append("```")
     if swaps:
@@ -439,20 +518,29 @@ def run(league_id: str, user: str | None, week: int | None, discord: bool = Fals
 
     print(f"{lg.get('name')} | {season} week {week} | scoring from the league's settings")
     players, notes, draws = build_player_table(season, week, scoring)
+    ms = sleeper.matchups(league_id, week)
+    tg = data.load_team_games()
+    players, draws = apply_results(
+        players,
+        draws,
+        tg[tg["season"].eq(season) & tg["week"].eq(week)],
+        {p: float(v or 0) for m in ms for p, v in (m.get("players_points") or {}).items()},
+        pd.Timestamp.now(tz="UTC"),
+        sleeper.players_frame(),
+    )
     players["_i"] = np.arange(len(players))
     for note in notes:
         print(f"Note: {note}")
 
     roster = players[players["sleeper_id"].isin(mine.get("players") or [])]
-    lineup = optimal_lineup(roster, slots)
+    me = next((m for m in ms if m["roster_id"] == mine["roster_id"]), None)
+    lineup = optimal_lineup(roster, slots, (me or {}).get("starters"))
     bench = roster[~roster["sleeper_id"].isin(lineup["sleeper_id"])].sort_values("proj", ascending=False)
 
     # This week's opponent: their set starters, or their best-projection lineup if none are set
     opp_name, theirs = None, []
     names = {u["user_id"]: u.get("display_name") for u in users}
     owners = {r["roster_id"]: names.get(r.get("owner_id")) for r in rosters}
-    ms = sleeper.matchups(league_id, week)
-    me = next((m for m in ms if m["roster_id"] == mine["roster_id"]), None)
     opp = next(
         (m for m in ms if me and m["matchup_id"] == me["matchup_id"] and m["roster_id"] != me["roster_id"]),
         None,
@@ -505,7 +593,9 @@ def run(league_id: str, user: str | None, week: int | None, discord: bool = Fals
     print("\n=== Best lineup (by projection; p10-p90 is the 80% range) ===")
     print(lineup[["slot"] + cols].round(2).to_string(index=False))
     total = lineup["center"].sum() if "center" in lineup else lineup["proj"].sum()
-    print(f"Expected total: {total:.1f}")  # sum of means; each proj shown is a median (0016)
+    print(
+        f"Expected total: {total:.1f}"
+    )  # finished games plus the sum of means; each proj shown is a median (0016)
     print("\n=== Bench ===")
     print(bench[cols].round(2).to_string(index=False))
     print("\n=== Close calls (within 2 points) ===")

@@ -130,7 +130,7 @@ footer{padding-bottom:40px}
           <div id="swaps"></div></section>
       </div>
       <div class="stack"><section class="card"><h2>Your lineup</h2>
-        <p class="soft">The bar covers 8 games out of 10. The tick is the projection. Tap a player for detail.</p>
+        <p class="soft">The bar covers 8 games out of 10. The tick is the projection. Finished games show the final score. Tap a player for detail.</p>
         <div class="axis"><span>0</span><span id="axmax"></span></div>
         <div id="lineup"></div>
         </section>
@@ -159,7 +159,7 @@ const f1=n=>n==null?"–":n.toFixed(1);
 const sign=n=>(n>0?"+":n<0?"−":"")+Math.abs(n).toFixed(1);
 const all=[...D.lineup,...D.bench];
 const find=n=>all.find(p=>p.name===n);
-const isOut=p=>p.proj===0&&!!p.flag;
+const isOut=p=>p.proj===0&&!!p.flag&&!p.state;
 const questionable=p=>/^Questionable/.test(p.flag||"");
 const swaps=D.calls.filter(c=>c.win_as_is!=null).map((c,i)=>({...c,d:(c.win_if_swapped-c.win_as_is)*100}))
   .map(c=>({...c,off:locked(find(c.start))||locked(find(c.bench))})).sort((a,b)=>a.off-b.off||b.d-a.d).map((c,i)=>({...c,i}));
@@ -182,14 +182,14 @@ function hero(){
   const x=v=>(v-lo)/(hi-lo)*100;let h="";
   for(let v=lo+10;v<hi;v+=10)h+=`<div class="yard" style="left:${x(v)}%">${v%20==0?`<i>${v}</i>`:""}</div>`;
   for(const [k,l] of [["you","You"],["them",m.opp]]){const r=m[k];
-    h+=`<div class="team ${k}"><span style="left:${x(r.p10)}%">${esc(l)} ${r.p50}</span><div class="rng" style="left:${x(r.p10)}%;width:${x(r.p90)-x(r.p10)}%"><b style="left:${(r.p50-r.p10)/(r.p90-r.p10)*100}%"></b></div></div>`}
+    h+=`<div class="team ${k}"><span style="left:${x(r.p10)}%">${esc(l)} ${r.p50}</span><div class="rng" style="left:${x(r.p10)}%;width:${x(r.p90)-x(r.p10)}%"><b style="left:${(r.p50-r.p10)/((r.p90-r.p10)||1)*100}%"></b></div></div>`}
   $("map").innerHTML=h;
   $("map").setAttribute("aria-label",`Total points, 8 games out of 10. You ${m.you.p10} to ${m.you.p90}, middle ${m.you.p50}. ${m.opp} ${m.them.p10} to ${m.them.p90}, middle ${m.them.p50}.`);
   $("mapnote").textContent=s?"Point ranges still show your lineup before the swap.":"Total points in 8 games out of 10, with the middle result marked.";
   return hrs}
 
 function alerts(hrs){
-  const late=D.notes.filter(n=>/^Stats end|already played/.test(n)).map(n=>n.startsWith("Stats")?n.split(". ")[0]+".":n);
+  const late=D.notes.filter(n=>/^Stats end/.test(n)).map(n=>n.split(". ")[0]+".");
   const lines=late.slice();
   if(hrs>24)lines.unshift(`These numbers are ${Math.floor(hrs/24)} day${hrs>=48?"s":""} old. Injuries and lines may have changed.`);
   $("stale").hidden=!lines.length;$("stale").firstChild.textContent=lines.join(" ");
@@ -199,13 +199,13 @@ function alerts(hrs){
 
 function todo(){
   const T=[];
-  const weakest=w=>D.lineup.filter(p=>p.slot===w.pos||(p.slot==="FLEX"&&/RB|WR|TE/.test(w.pos))).sort((a,b)=>a.proj-b.proj)[0];
+  const weakest=w=>D.lineup.filter(p=>!p.state&&p.name!=null).filter(p=>p.slot===w.pos||(p.slot==="FLEX"&&/RB|WR|TE/.test(w.pos))).sort((a,b)=>a.proj-b.proj)[0];
   const w=D.waivers.find(w=>!locked(w)&&!locked(weakest(w)));
   if(w&&w.up>=2){const out=weakest(w);
     T.push({t:0,w:"First",d:`Add ${w.name}`,x:`The biggest gain available: he projects ${f1(w.up)} points above ${out?out.name:"your starter"}.`,go:1})}
   for(const p of D.lineup)if(questionable(p)&&!locked(p)){
     const b=D.bench.filter(b=>!isOut(b)&&!locked(b)&&(p.slot===b.pos||(p.slot==="FLEX"&&/RB|WR|TE/.test(b.pos)))&&ko(b)>=ko(p))[0];
-    T.push({t:+ko(p),w:day(new Date(ko(p)-54e5)),d:`Check that ${p.name} is active`,x:`${Math.round(p.q*100)}% chance to play.`+(b?` If he sits, ${b.name} is the best bench player whose game starts later.`:"")})}
+    T.push({t:ko(p)-54e5,w:day(new Date(ko(p)-54e5)),d:`Check that ${p.name} is active`,x:`${Math.round(p.q*100)}% chance to play.`+(b?` If he sits, ${b.name} is the best bench player whose game starts later.`:"")})}
   const first=D.lineup.filter(p=>ko(p)&&!locked(p)).sort((a,b)=>ko(a)-ko(b));
   if(first.length){const t=+ko(first[0]),g=first.filter(p=>+ko(p)===t).map(p=>p.name);
     T.push({t:t-1,w:day(new Date(t)),d:D.lineup.some(locked)?"Next lineup lock":"First lineup lock",x:`${list(g)} kick${g.length>1?"":"s"} off. Settle ${g.length>1?"those spots":"that spot"} by then.`})}
@@ -226,8 +226,9 @@ function calls(){
 const MAX=Math.ceil(Math.max(...all.map(p=>p.p90||0))/5)*5;
 function row(p,slot,inn){
   const o=isOut(p);
-  const tag=locked(p)?`<span class="tag out">Locked</span>`:o?`<span class="tag out">${esc(p.flag==="bye"?"Bye":p.flag)}</span>`:questionable(p)?`<span class="tag">Questionable, ${Math.round(p.q*100)}%</span>`:p.flag?`<span class="tag">${esc(p.flag)}</span>`:"";
-  return `<details class="row"><summary><span class="slot">${esc(slot)}</span><span class="who"><strong>${esc(p.name)}</strong> ${inn?`<span class="tag in">Swapped in</span>`:""} ${tag}<br><span class="soft small">${esc(p.team)} v ${esc(p.opp||"bye")}${ko(p)?", "+day(ko(p)):""}</span></span><span class="bar">${o?"":`<i style="left:${p.p10/MAX*100}%;width:${(p.p90-p.p10)/MAX*100}%"></i><b style="left:${p.proj/MAX*100}%"></b>`}</span><span class="num">${f1(p.proj)}</span></summary><dl><div><dt>8 games in 10</dt><dd>${f1(p.p10)} to ${f1(p.p90)}</dd></div><div><dt>Our model</dt><dd>${f1(p.ours)}</dd></div><div><dt>Sleeper</dt><dd>${f1(p.sleeper)}</dd></div><div><dt>Team points expected</dt><dd>${f1(p.implied)}</dd></div></dl></details>`}
+  const fin=p.state==="final";
+  const tag=p.state?`<span class="tag out">${fin?"Final":"Playing"}</span>`:locked(p)?`<span class="tag out">Locked</span>`:o?`<span class="tag out">${esc(p.flag==="bye"?"Bye":p.flag)}</span>`:questionable(p)?`<span class="tag">Questionable, ${Math.round(p.q*100)}%</span>`:p.flag?`<span class="tag">${esc(p.flag)}</span>`:"";
+  return `<details class="row"><summary><span class="slot">${esc(slot)}</span><span class="who"><strong>${esc(p.name)}</strong> ${inn?`<span class="tag in">Swapped in</span>`:""} ${tag}<br><span class="soft small">${esc(p.team)} v ${esc(p.opp||"bye")}${ko(p)?", "+day(ko(p)):""}</span></span><span class="bar">${o||fin?"":`<i style="left:${p.p10/MAX*100}%;width:${(p.p90-p.p10)/MAX*100}%"></i><b style="left:${p.proj/MAX*100}%"></b>`}</span><span class="num">${f1(p.proj)}</span></summary><dl>${fin?"":`<div><dt>8 games in 10</dt><dd>${f1(p.p10)} to ${f1(p.p90)}</dd></div>`}<div><dt>Our model</dt><dd>${f1(p.ours)}</dd></div><div><dt>Sleeper</dt><dd>${f1(p.sleeper)}</dd></div><div><dt>Team points expected</dt><dd>${f1(p.implied)}</dd></div></dl></details>`}
 
 function lineup(){
   const s=S.swap==null?null:swaps[S.swap];$("axmax").textContent=MAX+" points";

@@ -92,6 +92,12 @@ and the matchup term, and the tool projects the rest of the week. If every game 
 stats, `nflm league` stops with "every SEASON week N game has been played": pass `--week` for the
 next week. `nflm log-projections` logs nothing in that case and exits without an alert.
 
+**Finished and running games (decision 0022).** Once a game kicks off its players are locked. A
+finished game counts at Sleeper's real score, a running one at the points so far plus the unplayed
+share of the projection. Locked starters keep the slot you set in Sleeper, and swaps, close calls and
+waiver targets use only players still to play. The same holds for your opponent. The page and the
+Discord post mark these players Final or Playing.
+
 **Teammates of absent players.** Before projecting, each team's usage shares are renormalized
 over the players Sleeper does not list as Out, IR, PUP, Sus, NA, DNR or Doubtful: RB, WR and TE
 target shares and RB carry shares move toward the team's usual total for that position, and a

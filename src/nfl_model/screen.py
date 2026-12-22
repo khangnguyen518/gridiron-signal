@@ -30,6 +30,7 @@ COLS = {
     "flag": "flag",
     "q_play": "q",
     "kickoff_utc": "ko",
+    "state": "state",
     "upgrade": "up",
     "adds_24h": "adds",
 }
