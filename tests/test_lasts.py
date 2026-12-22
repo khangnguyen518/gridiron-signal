@@ -144,3 +144,30 @@ def test_draft_day_adp_wins_and_is_never_overwritten(tmp_path, monkeypatch):
     scout.save_draft_day_adp(2030, [{"name": "A", "position": "RB", "adp": 1.0}])
     scout.save_draft_day_adp(2030, [])
     assert scout.adp(2030, 2030) == {("a", "RB"): 1.0}
+
+
+def test_update_adds_unplaced_keepers_and_survives_a_failed_trade_read(monkeypatch):
+    df = board()
+    df["key"] = [draft_odds.player_key(n, p, "KC") for n, p in zip(df["name"], df["position"], strict=True)]
+    meta = {"first_name": "", "last_name": "Pa", "position": "RB", "team": "KC"}
+    d = {
+        "draft_id": "1",
+        "settings": {"teams": 3, "rounds": 3},
+        "slot_to_roster_id": {"1": 1, "2": 2, "3": 3},
+    }
+    ready = draft_odds.LeagueDraft(
+        draft=d, teams={"Me": 2}, players=df, weights=weights(log_adp=-3, outside=-99), need=NEED,
+        shock=0.0, traded=[],
+        unplaced_keepers=[{"pick_no": 0, "roster_id": 1, "player_id": "a", "metadata": meta}],
+    )  # fmt: skip
+    trade = [{"round": 1, "roster_id": 3, "owner_id": 2}]
+    monkeypatch.setattr(draft_odds.sleeper, "traded_picks", lambda _: trade)
+    out, mine = ready.update([], "Me")
+    assert mine == [2, 5]  # picks 2 and 3 in a row are one turn
+    assert draft_odds.player_key("Pa", "RB", "KC") not in set(out["key"])
+
+    def down(_):
+        raise draft_odds.requests.ConnectionError
+
+    monkeypatch.setattr(draft_odds.sleeper, "traded_picks", down)
+    assert ready.update([], "Me")[1] == [2, 5]

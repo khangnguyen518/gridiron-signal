@@ -43,7 +43,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/scout.py`    how league members draft, from past drafts (template `scout.html`)
 - `src/nfl_model/lasts.py`    chance a player lasts until your next pick (0025)
 - `src/nfl_model/lasts_backtest.py` test of those chances on the league's past drafts
-- `src/nfl_model/draft_odds.py` those chances for a live draft
+- `src/nfl_model/draft_odds.py` those chances for a live draft, used by the command and the Live Draft tab in `draft/`
 - `src/nfl_model/lines.py`    Kalshi ladders to spread and total
 - `src/nfl_model/sleeper.py`  Sleeper API
 - `src/nfl_model/scoring.py`  league scoring

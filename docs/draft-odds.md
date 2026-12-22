@@ -15,6 +15,20 @@ Run it again after each pick. It takes a few seconds, reads only public APIs, an
 - **Order:** snake drafts, with traded picks, keepers and third-round reversal handled.
 - **Model:** decision 0025. The players come from FantasyFootballCalculator's PPR ADP list.
 
+## On the draft board
+The Live Draft tab of the draft board (`draft/README.md`) shows the same chances while a draft runs. Pick
+your team once; the browser remembers it, or set `SLEEPER_USERNAME` in `.env`. The odds refresh within
+seconds of each pick.
+
+- **Lasts to #N:** the chance a player is still there at that pick. On the clock, only your next turn shows.
+- **Colors:** orange is under 35%, green is 75% or more. Shown values stop at 5% and 95%.
+- **Blank:** the player is drafted, or not on the FantasyFootballCalculator ADP list.
+- Avg ADP on the board blends several sites, so it can differ a little from the ADP behind the odds.
+
+## Before next season's draft
+- Set the new league ID: Sleeper makes a new one each season. It goes in `.env` (`SLEEPER_LEAGUE_ID`) and `draft/.env` (`SLEEPER_LEAGUE_IDS`).
+- Update the season in `draft/.env` (`CURRENT_SEASON`), `draft/dbt_project.yml` (`current_season`) and `draft/dashboard_app/app.py` (`CURRENT_SEASON`).
+
 ## Keepers
 Sleeper lists keepers as draft picks only from 2026. For earlier drafts they are recovered as players on
 a week 1 roster that nobody drafted or added (`scout.unlisted_keepers`). Without them, eight stars a year

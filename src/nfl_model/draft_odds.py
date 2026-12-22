@@ -1,17 +1,28 @@
 """Live draft odds: who is likely to still be there at your next two picks.
 
-`nflm draft-odds` reads a Sleeper snake draft as it stands, works out who picks before you, and runs
-`lasts.chance_to_last` with weights fit on the league's earlier drafts. `--at-pick` replays a draft from
-an earlier point.
+`prepare` does the slow part once: the league's earlier drafts, the weights fit on them, and this
+season's ADP. `LeagueDraft.update` then turns the picks made so far into chances, fast enough to run
+after every pick. `nflm draft-odds` and the draft board's Live Draft tab (`draft/`) both use them.
 """
 
 import itertools
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+import requests
 
 from nfl_model import config, lasts, scout, sleeper
 from nfl_model import lasts_backtest as bt
+
+
+class NotReady(Exception):
+    """The odds cannot be worked out yet. The message says why, for the person drafting."""
+
+
+def player_key(name: str, position: str, team: str | None) -> str:
+    """The key used in `lasts_backtest.pool`: defenses by team, everyone else by name."""
+    return f"{team if position == 'DEF' else scout.norm_name(name)}|{position}"
 
 
 def next_turns(coming: list[int], mine: list[int]) -> list[int]:
@@ -65,8 +76,7 @@ def odds(
     for p in picks:
         m = p["metadata"]
         name = f"{m.get('first_name', '')} {m.get('last_name', '')}"
-        key = m.get("team") if m["position"] == "DEF" else scout.norm_name(name)
-        taken.add(f"{key}|{m['position']}")
+        taken.add(player_key(name, m["position"], m.get("team")))
         if m["position"] in lasts.POS:
             rosters[p["roster_id"]][lasts.POS.index(m["position"])] += 1
     left = pd.Series([owners[n][1] for n in coming]).value_counts().to_dict()
@@ -83,49 +93,93 @@ def odds(
     return free, mine
 
 
-def run(league_id: str, me: str | None, at_pick: int | None = None, top: int = 30) -> pd.DataFrame:
-    """Print the best available players by ADP with their chances, for the league's current draft."""
+@dataclass
+class LeagueDraft:
+    """One league's draft, ready for `update` after each pick."""
+
+    draft: dict
+    teams: dict[str, int]  # member name -> roster ID
+    players: pd.DataFrame
+    weights: np.ndarray
+    need: tuple[np.ndarray, int]
+    shock: float
+    unplaced_keepers: list[dict]
+    traded: list[dict]
+
+    def update(self, picks: list[dict], member: str) -> tuple[pd.DataFrame, list[int]]:
+        """`odds` for one member, given the picks made so far. Trades made mid-draft count."""
+        try:
+            self.traded = sleeper.traded_picks(self.draft["draft_id"])
+        except requests.RequestException:
+            pass  # keep the last known trades: stale beats nothing with a pick clock running
+        listed = {str(p["player_id"]) for p in picks}
+        picks = picks + [k for k in self.unplaced_keepers if k["player_id"] not in listed]
+        owners = pick_owners(self.draft, self.traded)
+        me = self.teams[member]
+        return odds(self.players, picks, owners, me, self.weights, self.need, self.shock)
+
+
+def team_names(league_id: str) -> dict[str, int]:
+    """Member name -> roster ID, for members with a team."""
+    owned = {r["owner_id"]: r["roster_id"] for r in sleeper.rosters(league_id)}
+    users = sleeper.users(league_id)
+    return {u["display_name"]: owned[u["user_id"]] for u in users if u["user_id"] in owned}
+
+
+def prepare(league_id: str) -> LeagueDraft:
+    """Everything `update` needs for the league's current draft. Raises NotReady with the reason."""
     lg = sleeper.league(league_id)
-    names = {u["display_name"].lower(): u["user_id"] for u in sleeper.users(league_id)}
-    if not me or me.lower() not in names:
-        raise SystemExit(f"Pass --user or set SLEEPER_USERNAME. Members: {', '.join(sorted(names))}")
     draft = sleeper.draft(lg["draft_id"])
     if draft["type"] != "snake":
-        raise SystemExit(f"This is a {draft['type']} draft. Only snake drafts are supported.")
+        raise NotReady(f"This is a {draft['type']} draft. Only snake drafts are supported.")
     if not draft.get("slot_to_roster_id") or not draft.get("draft_order"):
-        raise SystemExit("The draft order is not set yet.")
-    season, rosters = int(draft["season"]), sleeper.rosters(league_id)
-    my_roster = next((r["roster_id"] for r in rosters if r["owner_id"] == names[me.lower()]), None)
-    if my_roster is None:
-        raise SystemExit(f"{me} has no team in this league.")
-
-    picks = sleeper.draft_picks(lg["draft_id"])
-    if at_pick:
-        picks = [p for p in picks if p["pick_no"] < at_pick or p.get("is_keeper")]
-    elif draft["status"] == "complete":
-        raise SystemExit("The draft is over. Use --at-pick N to replay it from pick N.")
-    if draft["status"] in ("drafting", "paused"):
-        scout.save_draft_day_adp(season, scout.adp_rows(season, season))
+        raise NotReady("The draft order is not set yet.")
+    season, picks = int(draft["season"]), sleeper.draft_picks(lg["draft_id"])
+    keepers = []
     if draft["status"] != "complete":
+        # Sleeper can still say pre_draft after picks are in, so look at the picks too
+        if draft["status"] in ("drafting", "paused") or any(not p.get("is_keeper") for p in picks):
+            scout.save_draft_day_adp(season, scout.adp_rows(season, season))
         # keepers named on a roster but not placed in the draft yet
-        listed = {str(p["player_id"]) for p in picks}
         info = sleeper.players()
-        for r in rosters:
-            for pid in r.get("keepers") or []:
-                if pid not in listed and pid in info:
-                    extra = {"pick_no": 0, "roster_id": r["roster_id"], "metadata": info[pid]}
-                    picks.append({**extra, "player_id": pid, "is_keeper": True})
-
+        keepers = [
+            {"pick_no": 0, "roster_id": r["roster_id"], "player_id": pid, "metadata": info[pid]}
+            for r in sleeper.rosters(league_id)
+            for pid in r.get("keepers") or []
+            if pid in info
+        ]
     _, past = bt.load(league_id)
     train = [c for y, s in past.items() if y < season for c in bt.choices(s)]
     if not train:
-        raise SystemExit("No earlier draft in this league to learn from.")
+        raise NotReady("No earlier draft in this league to learn from.")
     use, shock = bt.VARIANTS[bt.LIVE]
-    need = lasts.slots(lg["roster_positions"])
-    board, mine = odds(
-        bt.pool(season, season), picks, pick_owners(draft, sleeper.traded_picks(lg["draft_id"])),
-        my_roster, lasts.fit(train, use), need, shock,
-    )  # fmt: skip
+    return LeagueDraft(
+        draft=draft,
+        teams=team_names(league_id),
+        players=bt.pool(season, season),
+        weights=lasts.fit(train, use),
+        need=lasts.slots(lg["roster_positions"]),
+        shock=shock,
+        unplaced_keepers=keepers,
+        traded=[],
+    )
+
+
+def run(league_id: str, me: str | None, at_pick: int | None = None, top: int = 30) -> pd.DataFrame:
+    """Print the best available players by ADP with their chances. `at_pick` replays from that pick."""
+    names = {n.lower(): n for n in team_names(league_id)}
+    if not me or me.lower() not in names:
+        raise SystemExit(f"Pass --user or set SLEEPER_USERNAME. Members: {', '.join(sorted(names))}")
+    try:
+        ready = prepare(league_id)
+    except NotReady as e:
+        raise SystemExit(str(e)) from None
+    picks = sleeper.draft_picks(ready.draft["draft_id"])
+    if at_pick:
+        picks = [p for p in picks if p["pick_no"] < at_pick or p.get("is_keeper")]
+    elif ready.draft["status"] == "complete":
+        raise SystemExit("The draft is over. Use --at-pick N to replay it from pick N.")
+    board, mine = ready.update(picks, names[me.lower()])
     if not mine:
         raise SystemExit("You have no picks left.")
 

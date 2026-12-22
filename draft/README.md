@@ -105,6 +105,10 @@ Runs on **port 8051** (not 8050 -- avoids clashing with any `portfolio`
 generated dashboard app you might have running). Open
 http://127.0.0.1:8051/.
 
+During a draft, the Live Draft tab also shows the chance each player lasts to
+your next two turns. See [docs/draft-odds.md](../docs/draft-odds.md), which
+also lists what to update before a new season's draft.
+
 ## Known limitations (v1)
 
 - Fantasy points across all backfilled seasons use your league's *current*

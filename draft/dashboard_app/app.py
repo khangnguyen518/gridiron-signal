@@ -13,6 +13,8 @@ from dash import dcc, html, dash_table
 from dash.dependencies import Input, Output, State
 from dotenv import load_dotenv
 
+from nfl_model import config as nflm_config, draft_odds
+
 load_dotenv()
 
 PROJECT = "gen-lang-client-0525946386"
@@ -93,6 +95,33 @@ DRAFT_ID = fetch_current_draft_id()
 # assignment is atomic enough in CPython for this single-writer use (only
 # _run_draft_day_refresh ever sets these; nothing else races it).
 _draft_refresh_state = {"in_progress": False, "done": False}
+
+
+# Draft odds (nfl_model.draft_odds, decision 0025). The setup takes a few
+# seconds (past drafts, ADP), so it runs once, on the first live update; a
+# failure is not kept, so the next pick tries again. The lock stops two
+# 5s ticks from both running it.
+_odds_ready = {"draft": None}
+_odds_lock = threading.Lock()
+
+
+def _league_draft():
+    with _odds_lock:
+        if _odds_ready["draft"] is None:
+            _odds_ready["draft"] = draft_odds.prepare(LEAGUE_ID)
+        return _odds_ready["draft"]
+
+
+def _team_options():
+    try:
+        return sorted(draft_odds.team_names(LEAGUE_ID), key=str.lower)
+    except requests.RequestException as e:
+        print(f"[draft odds] couldn't fetch the league's teams: {e}")
+        return []
+
+
+TEAM_OPTIONS = _team_options()
+MY_TEAM = next((t for t in TEAM_OPTIONS if t.lower() == (nflm_config.SLEEPER_USERNAME or "").lower()), None)
 
 
 NUMERIC_COLS = [
@@ -919,6 +948,16 @@ def navigate_to_drilldown_from_tiers(click_data):
 
 
 # ------------------------------------------------------------------ Live Draft
+LIVE_PLAYER_COLUMNS = [
+    {"name": "Tier", "id": "position_tier", "type": "numeric"},
+    {"name": "Pos Rank", "id": "position_rank_display"},
+    {"name": "Player", "id": "full_name"},
+    {"name": "Team", "id": "team"},
+    {"name": "Proj PPG", "id": "projected_points", "type": "numeric", "format": {"specifier": ".2f"}},
+    {"name": "VORP", "id": "vorp", "type": "numeric", "format": {"specifier": "+.2f"}},
+    {"name": "Avg ADP", "id": "avg_adp", "type": "numeric", "format": {"specifier": ".1f"}},
+]
+
 live_draft_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
     # Picks poll every 5s, but only WHILE the draft is actually live --
     # starts disabled (pre_draft) and gets flipped on/off by
@@ -930,14 +969,44 @@ live_draft_tab = html.Div(style={"display": "flex", "flexDirection": "column", "
     dcc.Interval(id="draft-status-interval", interval=60000, n_intervals=0),
     dcc.Store(id="live-picks-store"),
     dcc.Store(id="draft-meta-store"),
+    dcc.Store(id="live-odds-store"),
     html.Div(style={"display": "flex", "gap": "20px"}, children=[
         html.Div(style={**CARD_STYLE, "flex": "2", "display": "flex", "alignItems": "center"}, children=[
-            html.Div(id="live-status", style={"color": MUTED, "fontSize": "13px"}),
+            html.Div([
+                html.Div(id="live-status", style={"color": MUTED, "fontSize": "13px"}),
+                html.Div(id="live-odds-status", style={"color": TEXT, "fontSize": "15px", "fontWeight": "600", "marginTop": "6px"}),
+            ]),
+        ]),
+        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
+            html.Label("Your team:", htmlFor="live-team", style=LABEL_STYLE),
+            dcc.Dropdown(id="live-team", options=TEAM_OPTIONS, value=MY_TEAM, placeholder="Pick your team",
+                         persistence=True, persistence_type="local"),
         ]),
         html.Div(style={**CARD_STYLE, "flex": "1", "display": "flex", "flexDirection": "column", "justifyContent": "center"}, children=[
             html.Label("Options:", style=LABEL_STYLE),
             dcc.Checklist(id="live-hide-drafted", options=[{"label": " Hide Drafted Players", "value": "hide"}], value=[]),
         ]),
+    ]),
+    html.Div(style=CARD_STYLE, children=[
+        html.H3("Available Players", style={"margin": "0 0 4px 0", "color": TEXT, "fontSize": "16px"}),
+        html.P("Drafted players are struck through (or hidden entirely via the checkbox above). Click a name to jump to their drill-down. "
+               "The Lasts columns show the chance a player is still there at your next turns: orange is unlikely, green is likely. "
+               "5% means 5% or less, 95% means 95% or more.",
+               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
+        dash_table.DataTable(
+            id="live-player-table",
+            columns=LIVE_PLAYER_COLUMNS,
+            sort_action="native", filter_action="native", page_size=25,
+            sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
+            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER, style_filter=TABLE_STYLE_FILTER,
+            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL + [
+                {"if": {"column_id": "full_name"}, "color": ACCENT, "fontWeight": "600",
+                 "textDecoration": "underline", "cursor": "pointer"},
+                *[{"if": {"column_id": c, "filter_query": f"{{{c}}} {cut}"}, "color": color, "fontWeight": "600"}
+                  for c in ("lasts_next", "lasts_after") for cut, color in (("< 0.35", "#f59a62"), (">= 0.75", "#4ccf8c"))],
+                {"if": {"filter_query": "{is_drafted} = 1"}, "textDecoration": "line-through", "color": MUTED, "opacity": "0.55"},
+            ],
+        ),
     ]),
     html.Div(style=CARD_STYLE, children=[
         html.H3("Available by Tier", style={"margin": "0 0 4px 0", "color": TEXT, "fontSize": "16px"}),
@@ -955,31 +1024,6 @@ live_draft_tab = html.Div(style={"display": "flex", "flexDirection": "column", "
             sort_by=[{"column_id": "position", "direction": "asc"}, {"column_id": "position_tier", "direction": "asc"}],
             style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER, style_filter=TABLE_STYLE_FILTER,
             style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL,
-        ),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.H3("Available Players", style={"margin": "0 0 4px 0", "color": TEXT, "fontSize": "16px"}),
-        html.P("Drafted players are struck through (or hidden entirely via the checkbox above). Click a name to jump to their drill-down.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="live-player-table",
-            columns=[
-                {"name": "Tier", "id": "position_tier", "type": "numeric"},
-                {"name": "Pos Rank", "id": "position_rank_display"},
-                {"name": "Player", "id": "full_name"},
-                {"name": "Team", "id": "team"},
-                {"name": "Proj PPG", "id": "projected_points", "type": "numeric", "format": {"specifier": ".2f"}},
-                {"name": "VORP", "id": "vorp", "type": "numeric", "format": {"specifier": "+.2f"}},
-                {"name": "Avg ADP", "id": "avg_adp", "type": "numeric", "format": {"specifier": ".1f"}},
-            ],
-            sort_action="native", filter_action="native", page_size=25,
-            sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER, style_filter=TABLE_STYLE_FILTER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL + [
-                {"if": {"column_id": "full_name"}, "color": ACCENT, "fontWeight": "600",
-                 "textDecoration": "underline", "cursor": "pointer"},
-                {"if": {"filter_query": "{is_drafted} = 1"}, "textDecoration": "line-through", "color": MUTED, "opacity": "0.55"},
-            ],
         ),
     ]),
     html.Div(style=CARD_STYLE, children=[
@@ -1049,13 +1093,58 @@ def poll_draft_picks(n_intervals):
 
 
 @app.callback(
+    [Output("live-odds-store", "data"), Output("live-odds-status", "children")],
+    [Input("live-picks-store", "data"), Input("live-team", "value"), Input("draft-meta-store", "data")],
+    State("live-odds-store", "data"),
+)
+def update_draft_odds(picks, team, draft_meta, shown):
+    """Chance each player lasts to `team`'s next two turns, keyed like
+    draft_odds.player_key. Runs on every 5s tick, so it stops early when
+    neither the picks nor the team changed. Never raises: a failure here
+    must not take the rest of the tab down mid-draft."""
+    picks = picks or []
+    if (draft_meta or {}).get("status") not in ("drafting", "paused"):
+        return None, ""
+    if not team:
+        return None, "Pick your team to see who is likely to last until your next turn."
+    # the ids, not just the count: a commissioner can undo and redo a pick
+    signature = [team, *(str(p.get("player_id")) for p in picks)]
+    if shown and shown.get("signature") == signature:
+        raise dash.exceptions.PreventUpdate
+    try:
+        board, turns = _league_draft().update(picks, team)
+    except draft_odds.NotReady as e:
+        return None, f"No draft odds: {e}"
+    except Exception as e:
+        print(f"[draft odds] failed: {e!r}")
+        return None, "Draft odds are unavailable right now. Trying again."
+    if not turns:
+        return {"signature": signature, "turns": [], "chances": {}}, "You have no picks left."
+    overall = {p["pick_no"] for p in picks}
+    on_clock = all(n in overall for n in range(1, turns[0]))
+    chances = {}
+    for col, key in (("next", "lasts_next"), ("after", "lasts_after")):
+        if col in board and not (col == "next" and on_clock):
+            # the backtest does not support anything surer than 5% or 95%
+            chances[key] = dict(zip(board["key"], board[col].clip(0.05, 0.95).round(2)))
+    if on_clock:
+        status = f"You're on the clock at pick {turns[0]}."
+        status += f" Your next turn is pick {turns[1]}." if len(turns) > 1 else " This is your last turn."
+    else:
+        status = f"Your next turn is pick {turns[0]}" + (f", then pick {turns[1]}." if len(turns) > 1 else ".")
+    return {"signature": signature, "turns": turns, "chances": chances}, status
+
+
+@app.callback(
     [Output("live-tier-table", "data"),
      Output("live-player-table", "data"),
+     Output("live-player-table", "columns"),
      Output("live-recent-table", "data"),
      Output("live-status", "children")],
-    [Input("live-picks-store", "data"), Input("live-hide-drafted", "value"), Input("draft-meta-store", "data")],
+    [Input("live-picks-store", "data"), Input("live-hide-drafted", "value"), Input("draft-meta-store", "data"),
+     Input("live-odds-store", "data")],
 )
-def update_live_draft(picks, hide_drafted, draft_meta):
+def update_live_draft(picks, hide_drafted, draft_meta, odds):
     picks = picks or []
     drafted_ids = {str(p["player_id"]) for p in picks if p.get("player_id")}
 
@@ -1074,6 +1163,16 @@ def update_live_draft(picks, hide_drafted, draft_meta):
     pdf = draft_board.copy()
     pdf["is_drafted"] = is_drafted_mask.astype(int)
     pdf["position_rank_display"] = pdf["position"] + pdf["position_rank"].astype(int).astype(str)
+    odds = odds or {}
+    columns = list(LIVE_PLAYER_COLUMNS)
+    keys = [draft_odds.player_key(n, p, tm) for n, p, tm in zip(pdf["full_name"], pdf["position"], pdf["team"])]
+    for i, col in enumerate(("lasts_next", "lasts_after")):
+        chance = (odds.get("chances") or {}).get(col)
+        if chance:
+            # blank for drafted players and for anyone outside the ADP list
+            pdf[col] = [None if gone else chance.get(k) for k, gone in zip(keys, is_drafted_mask)]
+            columns.append({"name": f"Lasts to #{odds['turns'][i]}", "id": col, "type": "numeric",
+                            "format": {"specifier": ".0%"}})
     if "hide" in (hide_drafted or []):
         pdf = pdf[pdf["is_drafted"] == 0]
     pdf = pdf.sort_values(["avg_adp", "position_rank"], na_position="last")
@@ -1105,7 +1204,7 @@ def update_live_draft(picks, hide_drafted, draft_meta):
         status = f"Draft complete -- {len(picks)} total picks. No longer polling."
     else:
         status = f"{len(picks)} picks made so far. Polling every 5s."
-    return tier_data, player_data, recent_rows, status
+    return tier_data, player_data, columns, recent_rows, status
 
 
 @app.callback(

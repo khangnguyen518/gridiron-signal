@@ -18,6 +18,7 @@ marts for Sleeper projections and league-scored actuals, and a draft tool needs 
 - Keeping the dbt projects and datasets apart means the move changes no table the model reads.
 
 ## Consequences
+- The Dash board imports `nfl_model.draft_odds` for its Live Draft tab. `src/nfl_model/` imports nothing from `draft/`.
 - Amends 0001: the draft helper is no longer a separate repo. sports_db is unchanged.
 - Two dbt projects in one repo. `draft/` uses the `ff_dbt` profile in `~/.dbt/profiles.yml`.
 - This repo is public. League IDs, member names and the community rankings sheet stay out of git.
