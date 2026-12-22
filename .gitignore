@@ -9,3 +9,9 @@ dbt/dbt_packages/
 .pytest_cache/
 .ruff_cache/
 dbt/.user.yml
+# draft/ (the draft board): local data and dbt output
+draft/ingestion/manual_data/
+draft/target/
+draft/logs/
+draft/dbt_packages/
+draft/.user.yml

@@ -1,0 +1,31 @@
+name: ff_dbt
+version: "1.0.0"
+profile: ff_dbt
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+clean-targets: ["target", "dbt_packages"]
+vars:
+  # A consecutive-rank points drop bigger than this fraction of the
+  # higher-ranked player's points is treated as a tier break in
+  # fct_draft_board -- see models/marts/fct_draft_board.sql. 0.03 was tuned
+  # against the actual 2026 preseason projections restricted to each
+  # position's top 40 (the visible range in the Draft Tiers chart) --
+  # 0.12 produced one giant top tier since these week-1 projections
+  # decline too smoothly for a 12% cliff to ever appear near the top. Raise
+  # for fewer/bigger tiers, lower for more/finer.
+  tier_gap_relative_threshold: 0.03
+  # The season fct_draft_board builds a draft board for, and the "current"
+  # season used to compute the prior season for its fallback logic.
+  current_season: 2026
+models:
+  ff_dbt:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

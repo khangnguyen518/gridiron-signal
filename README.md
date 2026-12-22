@@ -8,7 +8,7 @@ The Python package is `nfl_model` and the command is `nflm`.
 
 Reads from two sibling projects and never writes to them:
 - **sports_db**: nflverse stats, play-by-play, schedules and closing lines (BigQuery `dev_staging`)
-- **fantasy-football-draft-helper**: Sleeper projections and league-scored actuals (BigQuery `ff_marts`)
+- **Draft helper** ([`draft/`](draft/README.md)): Sleeper projections and league-scored actuals (BigQuery `ff_marts`)
 
 Live lines come from Kalshi's public spread and total markets.
 

@@ -5,7 +5,7 @@ How data moves from sources to a lineup recommendation, and where each piece run
 ## Data flow
 
 ```
-sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
+sports_db (BigQuery, read only)         draft helper, draft/ (BigQuery)
   dev_staging: schedules, player stats,   ff_marts: Sleeper projected points,
   team stats, play-by-play, rosters,      league-scored actual points
   injuries history
@@ -54,7 +54,7 @@ sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
 
 | Layer | Where | Holds | Rebuilt by |
 |---|---|---|---|
-| Sources | sports_db, draft helper | nflverse and Sleeper history | those repos' pipelines |
+| Sources | sports_db, `draft/` | nflverse and Sleeper history | sports_db's pipeline; `draft/ingestion/`, by hand |
 | Tables | `dbt/` -> BigQuery `nflm_dev` | joins, red-zone counts, crosswalk | `dbt build` |
 | Cache | `data/cache/*.parquet` | local copies of the dbt tables, Sleeper players | first read, or `--refresh` |
 | Features and models | `src/nfl_model/` | everything time-weighted or fit | every run, in memory |
