@@ -14,11 +14,13 @@ REPO=/home/gridiron/gridiron-signal
 # 10:40). Skips and alerts if sports_db did not build in the last 30 hours.
 15 10 * * * cd $REPO && flock -n /tmp/gridiron_refresh.lock uv run nflm refresh >> logs/refresh.log 2>&1
 
-# Lineup, close calls and waiver targets to Discord before kickoff, with live Kalshi lines and
+# Lineup, close calls, waiver targets and the start/sit page to Discord every day, with live Kalshi lines and
 # Sleeper injury statuses. Sunday 15:30 UTC is 11:30 ET during daylight time and 10:30 ET after.
-# Thursday 21:00 UTC is before the Thursday game.
+# Thursday 21:00 UTC is before the Thursday game. The other days run at 16:00 UTC, after the 10:15
+# refresh and the 15:00 projection log, so the page is never more than about a day old.
 30 15 * * 0 cd $REPO && flock -w 1200 /tmp/gridiron_league.lock uv run nflm league --refresh --discord >> logs/league.log 2>&1
 0 21 * * 4 cd $REPO && flock -w 1200 /tmp/gridiron_league.lock uv run nflm league --refresh --discord >> logs/league.log 2>&1
+0 16 * * 1,2,3,5,6 cd $REPO && flock -w 1200 /tmp/gridiron_league.lock uv run nflm league --refresh --discord >> logs/league.log 2>&1
 
 # Forward test (decision 0019): this week's live projections to nflm_raw.projection_snapshots.
 # Daily 15:00 UTC is before Thursday night and Sunday games; Sunday 16:45 UTC is after inactives

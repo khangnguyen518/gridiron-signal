@@ -13,9 +13,10 @@ us-west1-c), next to sports_db, the NBA loader and arb-bot. It runs as Linux use
 | 09:20 daily | sports_db daily pipeline, about 18 minutes | (sports_db) |
 | **10:15 daily** | rebuild this repo's tables in `nflm` | `nflm refresh` |
 | **15:00 daily** | log this week's live projections (forward test, decision 0019) | `nflm log-projections` |
-| **Sun 15:30** | lineup, close calls, waivers to Discord | `nflm league --refresh --discord` |
+| **Sun 15:30** | lineup, close calls, waivers and the start/sit page to Discord | `nflm league --refresh --discord` |
 | **Sun 16:45** | log projections again, after inactives for 1 p.m. ET games | `nflm log-projections` |
-| **Thu 21:00** | same, before Thursday night | `nflm league --refresh --discord` |
+| **Thu 21:00** | same as Sun 15:30, before Thursday night | `nflm league --refresh --discord` |
+| **16:00 other days** | same as Sun 15:30, so the page stays current | `nflm league --refresh --discord` |
 
 The league and projection-log jobs share a lock and wait for each other (`flock -w 1200`), so on the
 1 GB VM they never run at once and neither is skipped.

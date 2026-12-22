@@ -16,7 +16,8 @@ VM `sports-vm` (sports_db decision 0016) and builds its prod layer, `staging`.
   `nflm_dev` and `dev_staging`.
 - `nflm refresh` at 10:15 UTC: skip and alert unless sports_db's prod build succeeded within 30 hours,
   then `dbt build --target prod`. Failures post to sports_db's Discord webhook secret.
-- `nflm league --refresh --discord` on Sunday 15:30 and Thursday 21:00 UTC.
+- `nflm league --refresh --discord` on Sunday 15:30 and Thursday 21:00 UTC. Since 2026-12-22
+  also at 16:00 UTC on the other days, so injuries and lines on the page are never days old.
 - The live model card is committed at `model/model_card.json`, so the VM needs no backtest outputs.
   Backtests stay on a laptop.
 

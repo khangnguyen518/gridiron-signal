@@ -3,7 +3,7 @@
 ## Automatic refresh
 
 On the VM, `nflm refresh` rebuilds the prod tables at 10:15 UTC after sports_db's daily load, and
-`nflm league --discord` posts your lineup on Sunday and Thursday. `nflm record-lines` appends Kalshi
+`nflm league --discord` posts your lineup every day. `nflm record-lines` appends Kalshi
 lines and player props every hour, and `nflm log-projections` logs the forward test daily at 15:00
 and Sunday at 16:45. Setup and VM commands are in `deploy/README.md`. The steps below are for a laptop.
 

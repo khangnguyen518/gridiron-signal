@@ -70,7 +70,7 @@ Python does the recency weighting, which the tuning loop recomputes hundreds of 
 | Where | Target and dataset | Reads sports_db | Runs |
 |---|---|---|---|
 | Laptop | `dev`, `nflm_dev` | `dev_staging` | everything, by hand |
-| `sports-vm` | `prod`, `nflm` | `staging` | `nflm record-lines` hourly, `nflm refresh` daily, `nflm log-projections` daily and Sun, `nflm league --discord` Sun and Thu |
+| `sports-vm` | `prod`, `nflm` | `staging` | `nflm record-lines` hourly, `nflm refresh` daily, `nflm log-projections` daily and Sun, `nflm league --discord` daily |
 
 See `deploy/README.md` and decision 0010.
 
