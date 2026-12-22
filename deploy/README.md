@@ -80,6 +80,10 @@ gcloud compute ssh sports-vm --zone us-west1-c --project nba-analytics-499420 --
 adds about 3 seconds and runs after the game lines (0015). A failed snapshot posts to Discord, game lines and props
 separately; the next hour's run tries again. Missed hours cannot be filled in later.
 
+Kalshi limits public requests per IP (HTTP 429). Requests are spaced 0.5 seconds apart, which adds about
+9 seconds to a run, and a 429 or server error is retried up to five times over about 30 seconds
+(`lines._markets`). A 429 alert therefore means the limit lasted through every retry.
+
 ## Memory
 The refresh is dbt only; BigQuery does the work. `nflm league --refresh` loads about 90k player
 games into pandas and simulates 1,000 games per player: about 540 MB on the VM before the

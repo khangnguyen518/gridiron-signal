@@ -12,11 +12,14 @@ use `snapshot()`, so recorded and live lines are computed the same way.
 """
 
 import re
+import time
 from datetime import UTC, date, datetime
 from itertools import pairwise
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 KALSHI_BASE = "https://api.elections.kalshi.com/trade-api/v2"
 SERIES = ("KXNFLSPREAD", "KXNFLTOTAL", "KXNFLGAME")
@@ -30,6 +33,27 @@ _MONTHS = {
     )
 }
 
+# Kalshi limits public requests per IP, and its 429s carry no Retry-After. Space requests out, and
+# retry 429s and server errors after 0, 2, 4, 8 and 16 seconds; the last failure still raises.
+REQUEST_GAP_SECONDS = 0.5
+_RETRY = Retry(
+    total=5,
+    connect=0,
+    read=False,
+    backoff_factor=1,
+    status_forcelist=(429, 500, 502, 503, 504),
+    raise_on_status=False,
+)
+
+
+def _session() -> requests.Session:
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=_RETRY))
+    return session
+
+
+_SESSION = _session()
+
 
 def _markets(series: str) -> list[dict]:
     out, cursor = [], None
@@ -37,7 +61,8 @@ def _markets(series: str) -> list[dict]:
         params = {"series_ticker": series, "status": "open", "limit": 1000}
         if cursor:
             params["cursor"] = cursor
-        resp = requests.get(f"{KALSHI_BASE}/markets", params=params, timeout=30)
+        time.sleep(REQUEST_GAP_SECONDS)
+        resp = _SESSION.get(f"{KALSHI_BASE}/markets", params=params, timeout=30)
         resp.raise_for_status()
         body = resp.json()
         out.extend(body.get("markets", []))

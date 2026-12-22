@@ -1,8 +1,13 @@
+import threading
 from datetime import UTC, date, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pandas as pd
 import pytest
+import requests
+from requests.adapters import HTTPAdapter
 
+from nfl_model import lines
 from nfl_model.lines import event_date, game_lines, ladder_median, market_rows
 
 
@@ -76,3 +81,62 @@ def test_game_lines_from_ladders():
     assert g["total"] == pytest.approx(43.5 + 0.05 / 0.10 * 3)
     assert g["home_win_prob"] == pytest.approx(0.65 / (0.65 + 0.37))
     assert g["total_markets"] == 2
+
+
+@pytest.fixture
+def kalshi(monkeypatch):
+    """A local stand-in for Kalshi: answers with the queued statuses, then 200. No waits."""
+    statuses, hits = [], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = statuses.pop(0) if statuses else 200
+            hits.append(status)
+            body = b'{"markets": [{"ticker": "A"}], "cursor": ""}' if status == 200 else b"{}"
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    session = requests.Session()
+    session.trust_env = False
+    session.mount("http://", HTTPAdapter(max_retries=lines._RETRY.new(backoff_factor=0)))
+    monkeypatch.setattr(lines, "_SESSION", session)
+    monkeypatch.setattr(lines, "KALSHI_BASE", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setattr(lines, "REQUEST_GAP_SECONDS", 0)
+    yield statuses, hits
+    session.close()
+    server.shutdown()
+    server.server_close()
+
+
+def test_markets_retries_rate_limits_and_server_errors(kalshi):
+    statuses, hits = kalshi
+    statuses += [429, 503]
+    assert lines._markets("KXNFLTD") == [{"ticker": "A"}]
+    assert hits == [429, 503, 200]
+
+
+def test_markets_raises_when_rate_limit_persists(kalshi):
+    statuses, hits = kalshi
+    statuses += [429] * 20
+    with pytest.raises(requests.HTTPError, match="429"):
+        lines._markets("KXNFLTD")
+    assert len(hits) == 6  # one try and five retries
+
+
+def test_markets_does_not_retry_a_bad_request(kalshi):
+    statuses, hits = kalshi
+    statuses += [404]
+    with pytest.raises(requests.HTTPError, match="404"):
+        lines._markets("KXNFLTD")
+    assert hits == [404]
+
+
+def test_kalshi_session_uses_the_retry_policy():
+    assert lines._SESSION.get_adapter(lines.KALSHI_BASE).max_retries is lines._RETRY
