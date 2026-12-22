@@ -2,6 +2,7 @@
 __pycache__/
 .env
 data/cache/
+data/adp/
 output/
 dbt/target/
 dbt/logs/

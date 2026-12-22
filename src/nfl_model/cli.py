@@ -9,6 +9,8 @@ uv run nflm record-lines
 uv run nflm log-projections [--week N]
 uv run nflm kdef-backtest
 uv run nflm scout [--league-id ID] [--user NAME]
+uv run nflm draft-odds [--league-id ID] [--user NAME] [--at-pick N]
+uv run nflm lasts-backtest [--league-id ID]
 """
 
 import argparse
@@ -33,6 +35,14 @@ def main() -> None:
     sc = sub.add_parser("scout", help="how each league member drafts, from the league's past drafts")
     sc.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
     sc.add_argument("--user", help="your Sleeper display name (default SLEEPER_USERNAME in .env)")
+
+    do = sub.add_parser("draft-odds", help="who is likely to last to your next picks in a live draft")
+    do.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
+    do.add_argument("--user", help="your Sleeper display name (default SLEEPER_USERNAME in .env)")
+    do.add_argument("--at-pick", type=int, help="replay the draft as it stood before this pick")
+
+    lb = sub.add_parser("lasts-backtest", help="test the draft odds on the league's past drafts")
+    lb.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
 
     rf = sub.add_parser("refresh", help="check sports_db freshness, then dbt build (for cron)")
     rf.add_argument("--force", action="store_true", help="build even if sports_db did not build recently")
@@ -62,13 +72,24 @@ def main() -> None:
         if not league_id:
             raise SystemExit("Pass --league-id or set SLEEPER_LEAGUE_ID in .env")
         league.run(league_id, args.user or config.SLEEPER_USERNAME, args.week, discord=args.discord)
-    elif args.command == "scout":
-        from nfl_model import config, scout
+    elif args.command in ("scout", "draft-odds", "lasts-backtest"):
+        from nfl_model import config
 
         league_id = args.league_id or config.SLEEPER_LEAGUE_ID
         if not league_id:
             raise SystemExit("Pass --league-id or set SLEEPER_LEAGUE_ID in .env")
-        scout.run(league_id, args.user or config.SLEEPER_USERNAME)
+        if args.command == "scout":
+            from nfl_model import scout
+
+            scout.run(league_id, args.user or config.SLEEPER_USERNAME)
+        elif args.command == "draft-odds":
+            from nfl_model import draft_odds
+
+            draft_odds.run(league_id, args.user or config.SLEEPER_USERNAME, args.at_pick)
+        else:
+            from nfl_model import lasts_backtest
+
+            lasts_backtest.main(league_id)
     elif args.command == "refresh":
         import sys
 

@@ -19,7 +19,7 @@ Every table this repo builds, what it reads, and the data facts that are easy to
 | this repo, `nflm_raw` | `projection_snapshots` | this week's live projections, daily and after Sunday inactives, from `nflm log-projections` (decision 0019) |
 | draft helper | `int_weekly_projected_points` | Sleeper's projection, scored with the league's settings |
 | draft helper | `int_weekly_actual_points` | Sleeper's league-scored actuals |
-| FantasyFootballCalculator API | PPR ADP by season | `nflm scout` only, cached in `data/cache/` |
+| FantasyFootballCalculator API | PPR ADP by season | `nflm scout` and `nflm draft-odds`, cached in `data/cache/`. Draft-day copies in `data/adp/` |
 
 sports_db is nflverse data under CC BY 4.0. This repo is personal use. If any output is
 ever shared, credit "Data: nflverse (CC BY 4.0)".

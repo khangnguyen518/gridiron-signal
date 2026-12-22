@@ -123,3 +123,14 @@ def test_run_writes_a_safe_page_and_reports_nothing_for_a_new_member(tmp_path, m
     assert "New One, 0 drafts: no clear habits" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         scout.run("1", "nobody")
+
+
+def test_unlisted_keepers_are_held_in_week_1_but_never_drafted_or_added(monkeypatch):
+    held = [{"roster_id": 1, "players": ["drafted", "kept", "added"]}]
+    monkeypatch.setattr(scout.sleeper, "matchups", lambda *_: held)
+    added = [{"status": "complete", "adds": {"added": 1}}, {"status": "failed", "adds": {"kept": 1}}]
+    monkeypatch.setattr(scout.sleeper, "transactions", lambda *_: added)
+    info = {"kept": {"first_name": "K", "last_name": "Ept", "position": "RB"}}
+    monkeypatch.setattr(scout.sleeper, "players", lambda: info)
+    out = scout.unlisted_keepers("1", [{"player_id": "drafted"}], [{"roster_id": 1, "keepers": None}])
+    assert [(k["player_id"], k["roster_id"], k["is_keeper"]) for k in out] == [("kept", 1, True)]

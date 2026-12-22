@@ -14,7 +14,7 @@ It needs no BigQuery access. It writes to `output/scout/` (gitignored, since it 
 ## How a habit is measured
 - **Drafts:** Sleeper's `previous_league_id` chain. Only current members get a card, but past members count toward the league average.
 - **ADP:** FantasyFootballCalculator PPR for that season, matched on name and position. Its past seasons come from 12-team drafts.
-- **Players passed over:** at each pick, how many QBs, RBs, WRs and TEs with a better ADP were still available, capped at 40. Counting available players instead of `pick - ADP` handles keepers. Rounds 1-10 only, without keepers.
+- **Players passed over:** at each pick, how many QBs, RBs, WRs and TEs with a better ADP were still available, capped at 40. Counting available players instead of `pick - ADP` handles keepers, including those Sleeper does not list (see [draft-odds.md](draft-odds.md)). Rounds 1-10 only, without keepers.
 - **Gap to the league:** the member's value minus the league average of the same draft, so a league-wide change is nobody's habit.
 - **Shrinkage:** gaps are pulled toward zero by how much members really differ on the habit compared with their own year-to-year swings (empirical Bayes). One draft moves an estimate very little.
 - **Listed on a card:** 3 or more drafts and at least 0.9 model probability that the direction is right.

@@ -109,6 +109,9 @@ See `deploy/README.md` and decision 0010.
 **`nflm scout`** reads the league's past drafts from Sleeper and that season's ADP, and writes a page of each
 member's habits to `output/scout/` (`scout.py`, see `docs/scouting-report.md`).
 
+**`nflm draft-odds`** fits the pick model on the league's earlier drafts and simulates the picks before your next
+turns (`lasts.py`, `draft_odds.py`, decision 0025). `nflm lasts-backtest` tests it.
+
 **`nflm log-projections`** re-reads BigQuery, runs steps 1 to 6 for the league in `.env`, and appends every player's
 row to `nflm_raw.projection_snapshots` for the forward test (decision 0019).
 
@@ -132,7 +135,7 @@ built exactly like backtest features.
 | BigQuery | dbt and table reads | ADC | commands stop; cached Parquet still works offline |
 | Sleeper API | league, rosters, projections, players, trending | none | retried 4 times, then the command stops |
 | Kalshi API | live spread and total ladders, hourly line and prop snapshots | none | live: falls back to nflverse lines, prints a note. Recorder: posts to Discord, retries next hour |
-| FantasyFootballCalculator API | past and current ADP for `nflm scout`, cached | none | the command stops |
+| FantasyFootballCalculator API | past and current ADP for `nflm scout` and `nflm draft-odds`, cached | none | the command stops |
 | Discord webhook | lineup posts, refresh and recorder alerts | webhook URL, or Secret Manager | prints to the log instead |
 
 ## Configuration

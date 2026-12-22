@@ -55,18 +55,71 @@ def norm_name(name: str) -> str:
     return re.sub(r"[^a-z]", "", re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", "", ascii_name))
 
 
-def adp(season: int, current: int) -> dict[tuple[str, str], float]:
-    """(name, position) -> ADP for QB, RB, WR and TE. Past seasons are cached for good, `current` a day."""
+def adp_rows(season: int, current: int) -> list[dict]:
+    """FantasyFootballCalculator's PPR ADP for one season: name, position, team, adp.
+
+    A draft-day copy (`save_draft_day_adp`) wins when there is one: the site keeps updating a season's
+    ADP after the league has drafted. Past seasons are cached for good, `current` for a day.
+    """
+    frozen = config.ADP_DIR / f"ffc_ppr_{season}.json"
+    if frozen.exists():
+        return json.loads(frozen.read_text())
     path = config.CACHE_DIR / f"ffc_adp_ppr_{season}.json"
     if path.exists() and (season < current or time.time() - path.stat().st_mtime < 24 * 3600):
-        rows = json.loads(path.read_text())
-    else:
-        resp = requests.get(ADP_URL, params={"teams": 10, "year": season}, timeout=30)
-        resp.raise_for_status()
-        rows = resp.json()["players"]
+        return json.loads(path.read_text())
+    resp = requests.get(ADP_URL, params={"teams": 10, "year": season}, timeout=30)
+    resp.raise_for_status()
+    rows = resp.json()["players"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows))
+    return rows
+
+
+def save_draft_day_adp(season: int, rows: list[dict]) -> None:
+    """Keep a season's ADP as it was on draft day. The first copy stays."""
+    path = config.ADP_DIR / f"ffc_ppr_{season}.json"
+    if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(rows))
-    return {(norm_name(r["name"]), r["position"]): r["adp"] for r in rows if r["position"] in SKILL}
+
+
+def adp(season: int, current: int) -> dict[tuple[str, str], float]:
+    """(name, position) -> ADP for QB, RB, WR and TE."""
+    return {
+        (norm_name(r["name"]), r["position"]): r["adp"]
+        for r in adp_rows(season, current)
+        if r["position"] in SKILL
+    }
+
+
+def unlisted_keepers(league_id: str, picks: list[dict], rosters: list[dict]) -> list[dict]:
+    """Keepers the draft does not show, as round 0 picks. Sleeper lists keepers as picks only from 2026.
+
+    They are the players a roster lists as keepers, or holds in week 1, that nobody drafted or added.
+    """
+    drafted = {str(p["player_id"]) for p in picks}
+    moves = [t for w in (0, 1) for t in sleeper.transactions(league_id, w) if t["status"] == "complete"]
+    moved = {pid for t in moves for pid in (t.get("adds") or {})}
+    held = {(pid, r["roster_id"]) for r in rosters for pid in r.get("keepers") or []}
+    held |= {
+        (pid, m["roster_id"])
+        for m in sleeper.matchups(league_id, 1)
+        for pid in m.get("players") or []
+        if pid not in moved
+    }
+    players = sleeper.players()
+    return [
+        {
+            "pick_no": 0,
+            "round": 0,
+            "roster_id": rid,
+            "player_id": pid,
+            "is_keeper": True,
+            "metadata": {**(players.get(pid) or {}), "years_exp": None},
+        }
+        for pid, rid in sorted(held)
+        if pid not in drafted
+    ]
 
 
 def draft_rows(season: int, picks: list[dict], adps: dict, owners: dict[int, str]) -> pd.DataFrame:
@@ -115,10 +168,12 @@ def load(league_id: str) -> tuple[pd.DataFrame, dict[str, str]]:
         current = current or season
         done = [d for d in sleeper.drafts(lid) if d["status"] == "complete"]
         if done:
-            owners = {r["roster_id"]: r.get("owner_id") for r in sleeper.rosters(lid)}
+            rosters = sleeper.rosters(lid)
+            owners = {r["roster_id"]: r.get("owner_id") for r in rosters}
             for d in done:
                 picks = sleeper.draft_picks(d["draft_id"])
                 if picks:
+                    picks = picks + unlisted_keepers(lid, picks, rosters)
                     frames.append(draft_rows(season, picks, adp(season, current), owners))
         lid = lg.get("previous_league_id")
     if not frames:

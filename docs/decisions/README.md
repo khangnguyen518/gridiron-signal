@@ -35,6 +35,7 @@ A new decision gets the next number. A changed decision gets a new record that m
 | 0022 | Finished games count at their real score, and started players are locked | Accepted |
 | 0023 | Ten thousand simulations, one game at a time | Accepted |
 | 0024 | The draft helper lives in this repo, in draft/ | Accepted |
+| 0025 | Draft odds use ADP alone, fit on the league's own drafts | Accepted |
 
 ## Template
 ```
