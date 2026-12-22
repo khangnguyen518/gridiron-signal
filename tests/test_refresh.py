@@ -45,3 +45,33 @@ def test_alert_splits_long_messages(monkeypatch):
 def test_alert_without_webhook_only_prints(monkeypatch):
     monkeypatch.setattr(alerts, "_webhook_url", lambda: None)
     assert alerts.send("hello") is False
+
+
+def test_alert_posts_the_attachment_after_the_text(monkeypatch, tmp_path):
+    posts = []
+    ok = type("Resp", (), {"raise_for_status": lambda self: None})
+    monkeypatch.setattr(alerts, "_webhook_url", lambda: "https://discord.example/webhook")
+    monkeypatch.setattr(alerts.requests, "post", lambda url, timeout, **kw: posts.append(kw) or ok())
+    page = tmp_path / "page.html"
+    page.write_text("<p>hi</p>")
+    assert alerts.send("lineup", attachment=page, attachment_name="week16.html")
+    assert posts == [
+        {"json": {"content": "lineup\n"}},
+        {"files": {"files[0]": ("week16.html", b"<p>hi</p>", "text/html")}},
+    ]
+
+
+def test_failed_post_never_prints_the_webhook_url(monkeypatch, capsys):
+    url = "https://discord.example/webhook/secret-token"
+
+    def refuse(url, timeout, **kwargs):
+        resp = alerts.requests.Response()
+        resp.status_code, resp.url = 429, url
+        return resp
+
+    monkeypatch.setattr(alerts, "_webhook_url", lambda: url)
+    monkeypatch.setattr(alerts.requests, "post", refuse)
+    assert alerts.send("hello") is False
+    printed = capsys.readouterr().out
+    assert "429" in printed
+    assert "secret-token" not in printed

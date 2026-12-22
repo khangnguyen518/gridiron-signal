@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weekly start/sit</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0c1510);--ink:light-dark(#14231a,#e8efe9);--soft:light-dark(#52635a,#a3b3a9);
+--line:light-dark(#d9e2db,#26362c);--field:light-dark(#edf3ee,#15221a);
+--turf:light-dark(#0e4a2c,#0b3420);--chalk:#f6faf5;--mint:#9fd8b6;--flag:#ffd02e;
+--up:light-dark(#17703f,#63cb91);--down:light-dark(#a8480c,#f2995c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h2,.pct,.tabs button,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700}
+h2{font-size:28px;line-height:1.1}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--flag);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+[hidden]{display:none!important}
+.wrap{max-width:1160px;margin:auto;padding-inline:max(16px,3vw)}
+.soft{color:var(--soft)}.small{font-size:14px}
+header{background:var(--turf);color:var(--chalk);padding-block:20px 24px}
+header :focus-visible{box-shadow:none}
+.top{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--mint)}
+.hero{display:grid;gap:20px;margin-top:12px}
+.pct{font-size:clamp(76px,20vw,128px);line-height:.85;display:block;letter-spacing:-.02em}
+h1{font:600 22px/1.25 Barlow,system-ui,sans-serif;margin-top:10px;max-width:26em}
+.fieldmap{position:relative;padding:4px 0 26px}
+.yard{position:absolute;top:0;bottom:22px;width:1px;background:color-mix(in srgb,var(--chalk) 28%,transparent)}
+.yard i{position:absolute;top:100%;left:0;translate:-50% 3px;font-style:normal;font-size:13px;color:var(--mint)}
+.team{position:relative;height:52px}
+.team span{position:absolute;top:2px;font-size:14px;white-space:nowrap}
+.rng{position:absolute;top:26px;height:14px;border-radius:4px}
+.rng b{position:absolute;top:-4px;bottom:-4px;width:4px;translate:-50%;background:var(--chalk);border-radius:2px;box-shadow:0 0 0 2px var(--turf)}
+.you .rng{background:var(--chalk)}.you .rng b{background:var(--flag)}
+.them .rng{background:#5fa67e}
+.banner{background:var(--flag);color:#2a2100;font-weight:500}
+.banner .wrap{padding-block:10px}
+#preview{position:sticky;top:0;z-index:2}
+#preview .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#preview button{font-weight:600;text-decoration:underline;flex:none;padding-inline:8px}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--line)}
+.tabs button{font-size:20px;padding-block:12px 9px;border-bottom:4px solid transparent;color:var(--soft)}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--up)}
+main{padding-block:24px 48px}
+.cols{display:grid;gap:36px}
+section>p{margin-top:4px}
+.todo{list-style:none;margin:12px 0 0;padding:0}
+.todo li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding-block:12px;border-top:1px solid var(--line)}
+.todo time{font-weight:600;font-size:14px;line-height:1.7}
+.todo .do{font-weight:600}
+.scale{display:grid;grid-template-columns:minmax(0,1fr) 132px 52px;gap:10px;font-size:13px;color:var(--soft);margin-top:14px}
+.scale div{display:flex;justify-content:space-between}
+.swap{display:grid;grid-template-columns:minmax(0,1fr) 132px 52px;gap:10px;align-items:center;width:100%;padding-block:9px;border-top:1px solid var(--line)}
+.swap strong{font-weight:600;display:block;line-height:1.3}
+.swap:hover:not(:disabled),.more:hover{background:var(--field)}
+.swap[aria-pressed=true]{background:color-mix(in srgb,var(--flag) 30%,var(--bg))}
+.swap:disabled{cursor:default;color:var(--soft)}
+.div{position:relative;height:26px;background:linear-gradient(90deg,transparent 25%,var(--field) 25% 75%,transparent 75%)}
+.div::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--soft)}
+.div i{position:absolute;top:8px;height:10px;border-radius:0 4px 4px 0;background:var(--up)}
+.div i.dn{border-radius:4px 0 0 4px;background:var(--down)}
+.div i.tie{background:var(--soft)}
+.num{font-size:20px;text-align:end}
+.more{width:100%;font-weight:600;border-top:1px solid var(--line);color:var(--up)}
+.row{border-top:1px solid var(--line)}
+.row summary{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;grid-template-areas:"s n p" "s r r";gap:2px 10px;padding-block:10px;cursor:pointer;list-style:none;align-items:center}
+.row summary::-webkit-details-marker{display:none}
+.row summary:hover{background:var(--field)}
+.slot{grid-area:s;font-weight:600;font-size:14px;color:var(--soft)}
+.who{grid-area:n;line-height:1.3}.who strong{font-weight:600}
+.row .num{grid-area:p}
+.bar{grid-area:r;position:relative;height:16px}
+.bar::before{content:"";position:absolute;inset:7px 0 auto;height:1px;background:var(--line)}
+.bar i{position:absolute;top:4px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--up) 42%,var(--bg))}
+.bar b{position:absolute;top:1px;height:14px;width:4px;translate:-50%;border-radius:2px;background:var(--up)}
+.tag{display:inline-block;background:var(--flag);color:#2a2100;font-size:13px;font-weight:600;padding:0 7px;border-radius:3px}
+.tag.out{background:var(--ink);color:var(--bg)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px 16px;margin:0;padding:4px 0 14px 50px}
+dt{font-size:13px;color:var(--soft)}dd{margin:0;font-weight:600}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);padding-left:50px;margin-top:10px}
+.bench{margin-top:32px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-block:14px 6px}
+.chips button{padding-inline:16px;border:1px solid var(--soft);border-radius:4px;font-weight:500}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.wv{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 12px;padding-block:12px;border-top:1px solid var(--line);align-items:start}
+.wv .num{text-align:start;font-size:24px;line-height:1.15;color:var(--up)}
+.wv .num.dn{color:var(--soft)}
+footer{border-top:1px solid var(--line);padding-block:20px 40px}
+@media(min-width:900px){
+.hero{grid-template-columns:5fr 7fr;align-items:end;gap:48px}
+.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px}
+#wlist{columns:2;column-gap:56px}.wv{break-inside:avoid}
+.row summary{grid-template-columns:44px minmax(0,1fr) 150px 44px;grid-template-areas:"s n r p"}
+.axis{margin-left:auto;width:150px;padding:0;translate:-54px}}
+</style>
+</head>
+<body>
+<noscript><p style="padding:16px;font-weight:600">Open this file in a browser to see it. This preview has JavaScript turned off.</p></noscript>
+<header><div class="wrap">
+  <div class="top"><span id="where"></span><span id="built"></span></div>
+  <div class="hero">
+    <div aria-live="polite"><span class="pct" id="pct"></span><h1 id="verdict"></h1></div>
+    <div><div class="fieldmap" id="map" role="img"></div><p class="small" id="mapnote"></p></div>
+  </div>
+</div></header>
+<div class="banner" id="stale" role="status" hidden><div class="wrap"></div></div>
+<div class="banner" id="preview" hidden><div class="wrap"><span></span><button id="undo">Undo swap</button></div></div>
+<div class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-lineup" aria-controls="v-lineup">Lineup</button>
+    <button role="tab" id="t-waivers" aria-controls="v-waivers">Waivers</button>
+  </div>
+  <main>
+    <div id="v-lineup" role="tabpanel" aria-labelledby="t-lineup" class="cols">
+      <div>
+        <section><h2>Before kickoff</h2><ol class="todo" id="todo"></ol></section>
+        <section style="margin-top:36px"><h2>Close calls</h2>
+          <p class="soft" id="callnote"></p>
+          <div id="swaps"></div></section>
+      </div>
+      <section><h2>Your lineup</h2>
+        <p class="soft">The bar covers 8 games out of 10. The tick is the projection. Tap a player for detail.</p>
+        <div class="axis"><span>0</span><span id="axmax"></span></div>
+        <div id="lineup"></div>
+        <h2 class="bench">Bench</h2><div id="bench" style="margin-top:12px"></div>
+      </section>
+    </div>
+    <section id="v-waivers" role="tabpanel" aria-labelledby="t-waivers">
+      <h2>Free agents who beat a starter</h2>
+      <p class="soft">Points gained this week over the weakest starter each could replace.</p>
+      <div class="chips" id="chips"></div><div id="wlist"></div>
+    </section>
+  </main>
+</div>
+<footer class="wrap soft small" id="foot"></footer>
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const NOISE=1;               // win-probability points: smaller gaps are a tie (1,000 simulated games)
+const now=Date.now();
+const ko=p=>p?.ko?new Date(p.ko):null;
+const locked=p=>!!ko(p)&&ko(p)<=now;
+const day=d=>d?d.toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
+const f1=n=>n==null?"–":n.toFixed(1);
+const sign=n=>(n>0?"+":n<0?"−":"")+Math.abs(n).toFixed(1);
+const all=[...D.lineup,...D.bench];
+const find=n=>all.find(p=>p.name===n);
+const isOut=p=>p.proj===0&&!!p.flag;
+const questionable=p=>/^Questionable/.test(p.flag||"");
+const swaps=D.calls.filter(c=>c.win_as_is!=null).map((c,i)=>({...c,d:(c.win_if_swapped-c.win_as_is)*100}))
+  .map(c=>({...c,off:locked(find(c.start))||locked(find(c.bench))})).sort((a,b)=>a.off-b.off||b.d-a.d).map((c,i)=>({...c,i}));
+const list=a=>new Intl.ListFormat("en").format(a);
+const S={swap:null,view:"lineup",all:false,pos:"All"};
+
+function hero(){
+  const m=D.matchup,s=S.swap==null?null:swaps[S.swap];
+  $("where").textContent=`Week ${D.week}`+(m?` against ${m.opp}`:"");
+  const hrs=(now-new Date(D.built))/36e5;
+  $("built").textContent="Updated "+new Date(D.built).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
+  if(!m){$("pct").textContent="–";$("verdict").textContent="No opponent this week, so there is no win probability.";$("map").hidden=true;return hrs}
+  $("pct").textContent=(s?Math.round(s.win_if_swapped*100):m.win)+"%";
+  const best=swaps.find(x=>!x.off);
+  $("verdict").textContent=s?`to win with ${s.bench} in for ${s.start}`
+    :!best?"to win. Every start is clear."
+    :best.d>=NOISE?`to win. Starting ${best.bench} over ${best.start} helps most.`
+    :"to win. No lineup swap clearly improves that.";
+  const lo=Math.floor(Math.min(m.you.p10,m.them.p10)/10)*10-10,hi=Math.ceil(Math.max(m.you.p90,m.them.p90)/10)*10+10;
+  const x=v=>(v-lo)/(hi-lo)*100;let h="";
+  for(let v=lo+10;v<hi;v+=10)h+=`<div class="yard" style="left:${x(v)}%">${v%20==0?`<i>${v}</i>`:""}</div>`;
+  for(const [k,l] of [["you","You"],["them",m.opp]]){const r=m[k];
+    h+=`<div class="team ${k}"><span style="left:${x(r.p10)}%">${esc(l)} ${r.p50}</span><div class="rng" style="left:${x(r.p10)}%;width:${x(r.p90)-x(r.p10)}%"><b style="left:${(r.p50-r.p10)/(r.p90-r.p10)*100}%"></b></div></div>`}
+  $("map").innerHTML=h;
+  $("map").setAttribute("aria-label",`Total points, 8 games out of 10. You ${m.you.p10} to ${m.you.p90}, middle ${m.you.p50}. ${m.opp} ${m.them.p10} to ${m.them.p90}, middle ${m.them.p50}.`);
+  $("mapnote").textContent=s?"Point ranges still show your lineup before the swap.":"Total points in 8 games out of 10, with the middle result marked.";
+  return hrs}
+
+function alerts(hrs){
+  const late=D.notes.filter(n=>/^Stats end|already played/.test(n)).map(n=>n.startsWith("Stats")?n.split(". ")[0]+".":n);
+  const lines=late.slice();
+  if(hrs>24)lines.unshift(`These numbers are ${Math.floor(hrs/24)} day${hrs>=48?"s":""} old. Injuries and lines may have changed.`);
+  $("stale").hidden=!lines.length;$("stale").firstChild.textContent=lines.join(" ");
+  const s=S.swap==null?null:swaps[S.swap];
+  $("preview").hidden=!s;
+  if(s)$("preview").querySelector("span").textContent=`${s.bench} for ${s.start}: ${D.matchup.win}% to ${Math.round(s.win_if_swapped*100)}%${Math.abs(s.d)<NOISE?", too close to call":""}. To keep it, change it in Sleeper.`}
+
+function todo(){
+  const T=[];
+  const weakest=w=>D.lineup.filter(p=>p.slot===w.pos||(p.slot==="FLEX"&&/RB|WR|TE/.test(w.pos))).sort((a,b)=>a.proj-b.proj)[0];
+  const w=D.waivers.find(w=>!locked(w)&&!locked(weakest(w)));
+  if(w&&w.up>=2){const out=weakest(w);
+    T.push({t:0,w:"First",d:`Add ${w.name}`,x:`The biggest gain available: he projects ${f1(w.up)} points above ${out?out.name:"your starter"}.`,go:1})}
+  for(const p of D.lineup)if(questionable(p)&&!locked(p)){
+    const b=D.bench.filter(b=>!isOut(b)&&!locked(b)&&(p.slot===b.pos||(p.slot==="FLEX"&&/RB|WR|TE/.test(b.pos)))&&ko(b)>=ko(p))[0];
+    T.push({t:+ko(p),w:day(new Date(ko(p)-54e5)),d:`Check that ${p.name} is active`,x:`${Math.round(p.q*100)}% chance to play.`+(b?` If he sits, ${b.name} is the best bench player whose game starts later.`:"")})}
+  const first=D.lineup.filter(p=>ko(p)&&!locked(p)).sort((a,b)=>ko(a)-ko(b));
+  if(first.length){const t=+ko(first[0]),g=first.filter(p=>+ko(p)===t).map(p=>p.name);
+    T.push({t:t-1,w:day(new Date(t)),d:D.lineup.some(locked)?"Next lineup lock":"First lineup lock",x:`${list(g)} kick${g.length>1?"":"s"} off. Settle ${g.length>1?"those spots":"that spot"} by then.`})}
+  T.sort((a,b)=>a.t-b.t);
+  $("todo").innerHTML=T.map(t=>`<li><time>${esc(t.w)}</time><div><div class="do">${esc(t.d)}</div><div class="soft">${esc(t.x)}</div>${t.go?`<button class="go" style="color:var(--up);font-weight:600;text-decoration:underline">See all free agents</button>`:""}</div></li>`).join("")||"<li><time>Done</time><div>Every starter's game has kicked off.</div></li>"}
+
+function calls(){
+  if(!swaps.length){$("callnote").textContent="None. No bench player is within 2 points of a starter.";$("swaps").innerHTML="";return}
+  const open=swaps.filter(s=>!s.off);if(!open.length){$("callnote").textContent="Every close call has locked.";$("swaps").innerHTML="";return}
+  const near=open.filter(s=>Math.abs(s.d)<NOISE).length;
+  $("callnote").textContent=(near===open.length?`All ${near}`:`${near} of ${open.length}`)+" are too close to call: under 1 point of win probability, inside the shaded band. Tap one to preview it.";
+  const max=2*NOISE,shown=S.all?swaps:swaps.slice(0,3);
+  $("swaps").innerHTML=`<div class="scale"><span></span><div><span>Worse</span><span>Better</span></div><span style="text-align:end">Win %</span></div>`+
+   shown.map(s=>{const w=Math.min(Math.abs(s.d)/max*50,50);
+    return `<button class="swap" data-s="${s.i}" aria-pressed="${S.swap===s.i}" ${s.off?"disabled":""}><span><strong>${esc(s.bench)}</strong><span class="soft small">for ${esc(s.start)}${s.off?", locked":""}</span></span><span class="div"><i class="${s.d<0?"dn":""} ${Math.abs(s.d)<NOISE?"tie":""}" style="width:${w}%;${s.d<0?"right":"left"}:50%"></i></span><span class="num">${sign(s.d)}</span></button>`}).join("")+
+   (swaps.length>3?`<button class="more" aria-expanded="${S.all}">${S.all?"Show fewer":`Show all ${swaps.length} swaps`}</button>`:"")}
+
+const MAX=Math.ceil(Math.max(...all.map(p=>p.p90||0))/5)*5;
+function row(p,slot,inn){
+  const o=isOut(p);
+  const tag=locked(p)?`<span class="tag out">Locked</span>`:o?`<span class="tag out">${esc(p.flag==="bye"?"Bye":p.flag)}</span>`:questionable(p)?`<span class="tag">Questionable, ${Math.round(p.q*100)}%</span>`:p.flag?`<span class="tag">${esc(p.flag)}</span>`:"";
+  return `<details class="row"><summary><span class="slot">${esc(slot)}</span><span class="who"><strong>${esc(p.name)}</strong> ${inn?`<span class="tag">Swapped in</span>`:""} ${tag}<br><span class="soft small">${esc(p.team)} v ${esc(p.opp||"bye")}${ko(p)?", "+day(ko(p)):""}</span></span><span class="bar">${o?"":`<i style="left:${p.p10/MAX*100}%;width:${(p.p90-p.p10)/MAX*100}%"></i><b style="left:${p.proj/MAX*100}%"></b>`}</span><span class="num">${f1(p.proj)}</span></summary><dl><div><dt>8 games in 10</dt><dd>${f1(p.p10)} to ${f1(p.p90)}</dd></div><div><dt>Our model</dt><dd>${f1(p.ours)}</dd></div><div><dt>Sleeper</dt><dd>${f1(p.sleeper)}</dd></div><div><dt>Team points expected</dt><dd>${f1(p.implied)}</dd></div></dl></details>`}
+
+function lineup(){
+  const s=S.swap==null?null:swaps[S.swap];$("axmax").textContent=MAX+" points";
+  $("lineup").innerHTML=D.lineup.map(p=>p.name==null?`<div class="row" style="padding:14px 0"><b>${esc(p.slot)}</b> Empty. No eligible player.</div>`:s&&p.name===s.start?row(find(s.bench),p.slot,1):row(p,p.slot)).join("");
+  $("bench").innerHTML=D.bench.map(p=>s&&p.name===s.bench?row(find(s.start),find(s.start).pos):row(p,p.pos)).join("")}
+
+function waivers(){
+  const P=["All",...new Set(D.waivers.map(p=>p.pos))];
+  $("chips").innerHTML=P.map(p=>`<button aria-pressed="${S.pos===p}" data-p="${p}">${p}</button>`).join("");
+  const L=D.waivers.filter(p=>!locked(p)).filter(p=>S.pos==="All"?p.up>0:p.pos===S.pos).slice(0,S.pos==="All"?12:8);
+  $("wlist").innerHTML=L.map(p=>`<div class="wv"><div class="num ${p.up<=0?"dn":""}">${sign(p.up)}</div><div><strong>${esc(p.name)}</strong> ${p.flag?`<span class="tag">${esc(p.flag)}</span>`:""}<div class="soft small">${esc(p.pos)}, ${esc(p.team)} v ${esc(p.opp)}, ${day(ko(p))}</div><div class="small">Projects ${f1(p.proj)}, range ${f1(p.p10)} to ${f1(p.p90)}${p.adds?`. ${p.adds.toLocaleString()} adds in 24 hours`:""}</div></div></div>`).join("")||"<p>No free agent beats a starter this week.</p>"}
+
+function view(){for(const v of ["lineup","waivers"]){$("v-"+v).hidden=S.view!==v;$("t-"+v).setAttribute("aria-selected",S.view===v);$("t-"+v).tabIndex=S.view===v?0:-1}}
+function draw(){alerts(hero());todo();calls();lineup();waivers();view()}
+function pick(i){S.swap=S.swap===i?null:i;const h=hero();alerts(h);calls();lineup();if(i!=null)document.querySelector(`[data-s="${i}"]`)?.focus({preventScroll:true})}
+$("swaps").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.s)pick(+b.dataset.s);else{S.all=!S.all;calls();document.querySelector(".more").focus({preventScroll:true})}};
+$("undo").onclick=()=>pick(S.swap);
+$("chips").onclick=e=>{const p=e.target.dataset.p;if(p){S.pos=p;waivers();document.querySelector(`[data-p="${p}"]`).focus()}};
+$("todo").onclick=e=>{if(e.target.closest(".go")){S.view="waivers";view();$("t-waivers").focus()}};
+document.querySelector(".tabs").onclick=e=>{if(e.target.id){S.view=e.target.id.slice(2);view()}};
+document.querySelector(".tabs").onkeydown=e=>{if(/^Arrow(Left|Right)$/.test(e.key)){S.view=S.view==="lineup"?"waivers":"lineup";view();$("t-"+S.view).focus()}};
+$("foot").textContent="Projections blend our model with Sleeper's. When two players project within 2 points, the higher one scores more only about 55% of the time.";
+draw();
+}
+</script>
+</body>
+</html>

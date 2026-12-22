@@ -7,6 +7,7 @@ with Application Default Credentials. With neither set, messages only print.
 """
 
 import base64
+from pathlib import Path
 
 import google.auth
 import requests
@@ -30,9 +31,21 @@ def _webhook_url() -> str | None:
     return base64.b64decode(resp.json()["payload"]["data"]).decode().strip() or None
 
 
-def send(text: str) -> bool:
-    """Posts text to Discord in chunks. Returns False when no webhook is configured
-    or the post fails; a scheduled run must not crash because Discord is down."""
+def _post(url: str, **kwargs: object) -> bool:
+    """One webhook post. The error is printed without its text, which holds the webhook URL."""
+    try:
+        requests.post(url, timeout=60, **kwargs).raise_for_status()
+    except requests.RequestException as exc:
+        status = exc.response.status_code if exc.response is not None else "no response"
+        print(f"Discord post failed: {type(exc).__name__} ({status})")
+        return False
+    return True
+
+
+def send(text: str, attachment: Path | None = None, attachment_name: str | None = None) -> bool:
+    """Posts text to Discord in chunks, then `attachment` as a message of its own. Returns False
+    when no webhook is configured or a post fails; a scheduled run must not crash because Discord
+    is down."""
     print(text)
     try:
         url = _webhook_url()
@@ -45,12 +58,11 @@ def send(text: str) -> bool:
     for line in lines + [None]:
         if line is None or len(chunk) + len(line) + 1 > DISCORD_LIMIT:
             if chunk:
-                try:
-                    requests.post(url, json={"content": chunk}, timeout=30).raise_for_status()
-                except requests.RequestException as exc:
-                    print(f"Discord post failed: {exc}")
-                    ok = False
+                ok = _post(url, json={"content": chunk}) and ok
             chunk = ""
         if line is not None:
             chunk += line + "\n"
+    if attachment is not None:
+        name = attachment_name or attachment.name
+        ok = _post(url, files={"files[0]": (name, attachment.read_bytes(), "text/html")}) and ok
     return ok

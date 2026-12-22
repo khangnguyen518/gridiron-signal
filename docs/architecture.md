@@ -45,7 +45,7 @@ sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
               league.py     lineup, close calls, waivers <── Sleeper API (sleeper.py)
                            │
                            ▼
-                     terminal + output/league/<run>/*.csv
+                     terminal + output/league/<run>/*.csv + start/sit page
                      Discord (alerts.py), with --discord
                      nflm_raw.projection_snapshots (projlog.py)
 ```

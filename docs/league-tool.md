@@ -10,7 +10,7 @@ uv run nflm league                                  # league and user from .env,
 uv run nflm league --week 8
 uv run nflm league --league-id 1234567890 --user "display name"
 uv run nflm league --refresh                        # re-read BigQuery after a dbt build
-uv run nflm league --discord                        # post a summary to the alert webhook too
+uv run nflm league --discord                        # post a summary and the page to the alert webhook
 ```
 
 Without a user, the command lists every team's display name and stops. Set
@@ -45,7 +45,30 @@ How ranges and win probability are computed: `docs/model.md`, "Game simulation a
 How well the ranges are calibrated: `docs/backtest.md`, "Ranges".
 
 CSV copies of each table, plus every player's projections, go to
-`output/league/<league>_<season>_w<week>_<time>/`.
+`output/league/<league>_<season>_w<week>_<time>/`, with `matchup.json` (win probability, both teams'
+ranges, the notes and the run time).
+
+## The start/sit page
+
+Every run also builds one self-contained HTML page (`screen.py`, template `start_sit.html`) into the run
+folder, and copies it to `output/ui/start_sit.html`, which always holds the latest run. Open it in a
+browser, on a phone or a desktop. It holds your league's data, so it is gitignored.
+
+- **Top:** win probability and both teams' ranges.
+- **Before kickoff:** the best free agent if he projects 2 or more points above a starter, Questionable
+  starters to check 90 minutes before their game, and the next lineup lock.
+- **Close calls:** each swap's change in win probability. Tap one to preview it. Changes under 1
+  percentage point are shown as too close to call; that cutoff is an estimate of the noise in 1,000
+  simulated games, not a tested value.
+- **Waivers:** a second tab, by position.
+
+Players lock on the page at kickoff. It warns when the run is more than a day old or the stats are
+behind. It never changes your Sleeper lineup. If the page cannot be built, the run prints why and still
+writes its CSVs and posts to Discord.
+
+With `--discord` the page is attached as `start_sit_week<N>.html`, in its own message after the summary.
+Anyone in the channel can open it. Open it in a browser: the page needs JavaScript, which some in-app
+file previews turn off.
 
 ## How `proj` is set
 

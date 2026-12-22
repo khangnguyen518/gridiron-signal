@@ -39,6 +39,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/significance.py` week-clustered bootstrap intervals for model comparisons
 - `src/nfl_model/live.py`     projections for an upcoming week
 - `src/nfl_model/league.py`   Sleeper lineup, close calls, waivers
+- `src/nfl_model/screen.py`   the start/sit page built after each league run (template `start_sit.html`)
 - `src/nfl_model/lines.py`    Kalshi ladders to spread and total
 - `src/nfl_model/sleeper.py`  Sleeper API
 - `src/nfl_model/scoring.py`  league scoring

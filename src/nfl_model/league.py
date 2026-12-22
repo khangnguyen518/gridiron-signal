@@ -16,12 +16,13 @@ game draws. Players the simulation cannot cover (kickers, defenses, rookies with
 NFL game) get Normal draws around the projection with a position spread.
 """
 
-from datetime import datetime
+import json
+from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
 
-from nfl_model import config, kdef, sleeper
+from nfl_model import config, kdef, screen, sleeper
 from nfl_model.live import load_model_card, project_week
 from nfl_model.simulate import SimParams, mix_with_residuals, rescale, simulate, stretch_tails
 
@@ -358,6 +359,16 @@ def waiver_targets(
     return free.sort_values(["upgrade", "proj"], ascending=False)
 
 
+def matchup_summary(opponent: str, win: float, mine: np.ndarray, theirs: np.ndarray) -> dict:
+    """The matchup as numbers: win probability in percent, and each team's 10th, 50th and 90th
+    percentile of simulated total points."""
+
+    def spread(total: np.ndarray) -> dict[str, int]:
+        return {f"p{q}": int(f"{np.quantile(total, q / 100):.0f}") for q in (10, 50, 90)}
+
+    return {"opp": opponent, "win": int(f"{win * 100:.0f}"), "you": spread(mine), "them": spread(theirs)}
+
+
 def find_roster(rosters: list[dict], users: list[dict], user: str | None) -> dict:
     """The roster owned by the display name `user`, matched without case. Stops with the list
     of display names when `user` is missing or not found."""
@@ -455,15 +466,17 @@ def run(league_id: str, user: str | None, week: int | None, discord: bool = Fals
         theirs = players.loc[players["sleeper_id"].isin(ids), "_i"].astype(int).tolist()
 
     mine_ids = lineup["_i"].dropna().astype(int).tolist()
-    matchup = None
+    matchup, summary = None, None
     best_lineup, swaps = lineup, []
     if opp_name:
         win = win_probability(mine_ids, theirs, draws)
         mt, ot = draws[mine_ids].sum(axis=0), draws[theirs].sum(axis=0)
+        summary = matchup_summary(opp_name, win, mt, ot)
+        you, them = summary["you"], summary["them"]
         matchup = (
-            f"vs {opp_name}: win probability {win:.0%} "
-            f"(you {np.median(mt):.0f}, range {np.quantile(mt, 0.1):.0f}-{np.quantile(mt, 0.9):.0f}; "
-            f"them {np.median(ot):.0f}, range {np.quantile(ot, 0.1):.0f}-{np.quantile(ot, 0.9):.0f})"
+            f"vs {opp_name}: win probability {summary['win']}% "
+            f"(you {you['p50']}, range {you['p10']}-{you['p90']}; "
+            f"them {them['p50']}, range {them['p10']}-{them['p90']})"
         )
         best_lineup, swaps, best_win = max_win_lineup(lineup, bench, theirs, draws, players)
         if swaps:
@@ -524,7 +537,16 @@ def run(league_id: str, user: str | None, week: int | None, discord: bool = Fals
     calls.to_csv(out / "close_calls.csv", index=False)
     waivers.to_csv(out / "waivers.csv", index=False)
     players.to_csv(out / "all_projections.csv", index=False)
+    built = datetime.now(UTC).isoformat(timespec="seconds")
+    info = {"week": week, "built": built, "notes": notes, "matchup": summary}
+    (out / "matchup.json").write_text(json.dumps(info, indent=2) + "\n")
     print(f"\nWrote {out}")
+    page = None
+    try:
+        page = screen.build(out)
+        print(f"Start/sit page: {page}")
+    except (OSError, KeyError, TypeError, ValueError) as exc:  # the page must not cost the Discord post
+        print(f"Start/sit page not built: {exc!r}")
 
     if discord:
         from nfl_model import alerts
@@ -540,5 +562,7 @@ def run(league_id: str, user: str | None, week: int | None, discord: bool = Fals
                 notes,
                 matchup=matchup,
                 swaps=swaps,
-            )
+            ),
+            attachment=page,
+            attachment_name=f"start_sit_week{week}.html",
         )
