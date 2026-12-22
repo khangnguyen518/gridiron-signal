@@ -117,3 +117,42 @@ def test_underdog_prefers_the_boom_player():
     assert list(best["name"]) == ["boom"]
     assert swaps == [("WR", "boom", "steady")]
     assert win > win_probability([0], [2], draws)
+
+
+def test_live_draws_keep_centers_and_correlation_within_a_game(monkeypatch):
+    from nfl_model import league
+
+    monkeypatch.setattr(league, "N_SIMS", 4000)
+    monkeypatch.setattr(league, "load_model_card", lambda: {"sim": SimParams().as_dict()})
+    second = pd.DataFrame(team_rows("CCC", True, "g2") + team_rows("DDD", False, "g2"))
+    rows = pd.concat([game(), second], ignore_index=True)
+    rows["sleeper_id"] = [str(i) for i in range(len(rows))]
+    # The table is in another order than the simulated rows, and one player will not play
+    table = rows[["sleeper_id", "position"]].iloc[::-1].reset_index(drop=True)
+    table["center_play"] = np.arange(len(table)) + 5.0
+    table["proj"] = table["center_play"].where(table["sleeper_id"] != "2", 0.0)
+    draws = league.player_draws(table, rows, None)
+    at = {sid: i for i, sid in enumerate(table["sleeper_id"])}
+    assert draws.shape == (12, 4000)
+    assert not draws[at["2"]].any()
+    playing = table["proj"] > 0
+    assert np.allclose(draws[playing].mean(axis=1), table.loc[playing, "center_play"], atol=0.01)
+
+    def corr(a, b):
+        return np.corrcoef(draws[at[a]], draws[at[b]])[0, 1]
+
+    assert corr("0", "1") > 0.2  # QB and his WR
+    assert abs(corr("0", "7")) < 0.06  # a WR in the other game
+
+
+def test_a_gain_inside_the_noise_is_not_suggested():
+    # The bench player wins 0.5% more simulated games, then 2% more
+    players = pd.DataFrame(
+        {"name": ["Starter", "Bench"], "position": ["RB", "RB"], "proj": [10.0, 9.0], "_i": [0, 1]}
+    )
+    lineup, bench = players.iloc[[0]].assign(slot="RB"), players.iloc[[1]]
+    for extra, expected in [(5, 0), (20, 1)]:
+        draws = np.zeros((3, 1000))
+        draws[0, :500], draws[1, : 500 + extra], draws[2] = 10, 10, 5
+        _, swaps, _ = max_win_lineup(lineup, bench, [2], draws, players)
+        assert len(swaps) == expected

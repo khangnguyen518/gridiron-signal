@@ -25,7 +25,7 @@ player TDs          = team TDs x red-zone share
 points              = the league's own scoring_settings applied to the stat line
 blend               = w x ours + (1 - w) x Sleeper + median shift + matchup, per position
 Questionable        = blend x chance to play x production if playing, by last practice
-range, win prob     = 1,000 simulated games per player, mixed with history (10th-90th percentile)
+range, win prob     = 10,000 simulated games per player, mixed with history (10th-90th percentile)
 ```
 
 ## Results (walk-forward, test seasons 2019-2025)

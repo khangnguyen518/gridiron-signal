@@ -150,7 +150,7 @@ footer{padding-bottom:40px}
 const D=/*DATA*/null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const NOISE=1;               // win-probability points: smaller gaps are a tie (1,000 simulated games)
+const NOISE=1;               // win-probability points: smaller gaps are a tie. Same as MIN_SWAP_GAIN in league.py (0023)
 const now=Date.now();
 const ko=p=>p?.ko?new Date(p.ko):null;
 const locked=p=>!!ko(p)&&ko(p)<=now;

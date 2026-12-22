@@ -40,10 +40,13 @@ SLOT_ELIGIBLE: dict[str, set[str]] = {
 }
 OUT_STATUSES = {"Out", "IR", "PUP", "Sus", "NA", "DNR"}
 CLOSE_CALL_POINTS = 2.0
-N_SIMS = 1000  # memory: the shared VM has 1 GB; paired comparisons keep win-probability noise low
+N_SIMS = 10_000  # one game at a time, so memory stays flat on the shared 1 GB VM (0023)
 # Standard deviation of points for kickers and defenses, which have no simulation or history
 # here: assumed, not backtested. Skill players without a simulation use historical misses.
 FALLBACK_SD = {"K": 4.0, "DEF": 5.5}
+# A swap must add this much win probability to be suggested: about 3 standard deviations of the
+# simulation's own noise at N_SIMS (0023). The page uses the same cutoff (NOISE in start_sit.html).
+MIN_SWAP_GAIN = 0.01
 GAME_LENGTH = pd.Timedelta(hours=3.5)  # after this a kicked-off game counts as final (0022)
 
 
@@ -136,7 +139,10 @@ def build_player_table(
     df = df.drop(columns=["sleeper_opponent"]).reset_index(drop=True)
 
     draws = player_draws(df, ours_full, scoring, kdef_rows)
-    q = np.quantile(draws, [0.1, 0.5, 0.9], axis=1)
+    q = np.zeros((3, len(df)))
+    active = np.flatnonzero(df["proj"] > 0)  # the rest are all zeros
+    if len(active):
+        q[:, active] = np.array([np.quantile(draws[i], [0.1, 0.5, 0.9]) for i in active]).T
     df["p10"], df["p50"], df["p90"] = q[0].round(1), q[1].round(1), q[2].round(1)
     return df, notes, draws
 
@@ -192,12 +198,20 @@ def player_draws(
     card = load_model_card()
     table = card.get("residual_table")
     sim_rows = ours_full.dropna(subset=["implied_points", "team_pass_attempts_hat", "sleeper_id"])
-    sim_index: dict[str, int] = {}
-    sim_draws = None
-    if "sim" in card and not sim_rows.empty:
-        sim_rows = sim_rows.reset_index(drop=True)
-        sim_draws = simulate(sim_rows, SimParams(**card["sim"]), n=N_SIMS, scoring=scoring, seed=seed)
-        sim_index = {sid: i for i, sid in enumerate(sim_rows["sleeper_id"])}
+    simulated: set[int] = set()
+    if "sim" in card:
+        table_row = {sid: i for i, (sid, p) in enumerate(zip(df["sleeper_id"], df["proj"])) if p > 0}
+        # Games are independent, so each runs alone: only one game's stat lines are in memory
+        for k, (_, game) in enumerate(sim_rows.groupby("game_id")):
+            sims = simulate(game, SimParams(**card["sim"]), n=N_SIMS, scoring=scoring, seed=[seed, k])
+            for sid, one in zip(game["sleeper_id"], sims):
+                i = table_row.get(sid)
+                if i is None:
+                    continue
+                c, pos = np.array([df["center_play"].iat[i]]), np.array([df["position"].iat[i]])
+                one = stretch_tails(rescale(one[None], c), c, pos, card.get("sim_tails"))
+                draws[i] = mix_with_residuals(one, c, pos, table, card.get("range_mix"))[0]
+                simulated.add(i)
     kd = kdef_draws(kdef_rows, card["kdef"], scoring, rng) if kdef_rows and card.get("kdef") else {}
     for i, row in enumerate(df.itertuples()):
         if row.proj <= 0:
@@ -208,12 +222,8 @@ def player_draws(
             unit_draws, unit_mean = unit
             draws[i] = unit_draws + (row.center_play - unit_mean)
             continue
-        j = sim_index.get(row.sleeper_id)
-        if sim_draws is not None and j is not None:
-            c, pos = np.array([row.center_play]), np.array([row.position])
-            one = stretch_tails(rescale(sim_draws[j : j + 1], c), c, pos, card.get("sim_tails"))
-            one = mix_with_residuals(one, c, pos, card.get("residual_table"), card.get("range_mix"))
-            draws[i] = one[0]
+        if i in simulated:  # drawn with his game above
+            pass
         elif table and row.position in table["resid"]:
             # No simulation (no NFL game yet): historical misses for his position and projection level
             b = int(np.digitize(row.center_play, table["edges"]))
@@ -261,7 +271,11 @@ def apply_results(
         add = add.assign(proj=0.0, center=0.0, center_play=0.0, p10=0.0, p50=0.0, p90=0.0, flag="")
         add["role_label"] = add["position"]
         players = pd.concat([players, add], ignore_index=True)
-        draws = np.vstack([draws, np.zeros((len(add), draws.shape[1]), dtype=draws.dtype)])
+        # Copy only the rows with a projection: untouched zero rows take no memory
+        active = np.flatnonzero(players["proj"].to_numpy()[: len(draws)] > 0)
+        grown = np.zeros((len(players), draws.shape[1]), dtype=draws.dtype)
+        grown[active] = draws[active]
+        draws = grown
 
     players = players.copy()
     kickoff = pd.to_datetime(players["team"].map(kickoffs), utc=True)
@@ -326,7 +340,7 @@ def max_win_lineup(
                 trial = slots.copy()
                 trial[k] = (slot, b)
                 p = win_probability(starters(trial), theirs, draws)
-                if p > best[0] + 0.002:  # ignore simulation noise
+                if p >= current + MIN_SWAP_GAIN and p > best[0]:
                     best = (p, k, b)
         if best[1] is None:
             break

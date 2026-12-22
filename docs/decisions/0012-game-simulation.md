@@ -9,7 +9,7 @@ on how players move together: an underdog needs upside, and a QB and his receive
 Close calls were near coin flips on expected points alone.
 
 ## Decision
-- `simulate.py` plays every game 1,000 times live: margin and total around the line, game script,
+- `simulate.py` plays every game 1,000 times live (10,000 since 0023): margin and total around the line, game script,
   Dirichlet usage splits, per-play yardage noise, team touchdowns shared between a QB and his
   receivers. Draws are centered on the projection in use.
 - Each player's range is the average of the simulation's quantiles and history's (the projection

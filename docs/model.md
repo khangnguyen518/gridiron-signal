@@ -264,7 +264,7 @@ calibrated on 2015-2017 (defense 1.25, kicker 0.9), centered on the blend before
 
 ## Game simulation and ranges (`simulate.py`)
 
-Every live player gets 1,000 simulated games. The simulation plays each NFL game once per
+Every live player gets 10,000 simulated games, one NFL game at a time (decision 0023). The simulation plays each NFL game once per
 draw, so teammates and opponents share the same game:
 
 | Step | Draw |
@@ -299,7 +299,7 @@ kickers and defenses use their own model's draws (above, decision 0021); Normal(
 **Win probability:** your starters' simulated totals against your opponent's (their set
 starters, else their best-projection lineup), from the same draws, ties counted as half. The
 lineup search then swaps a bench player into a starter's slot while win probability rises by
-more than 0.2 points; with shared draws, the comparison between two lineups is far less noisy
+at least 1 point (decision 0023); with shared draws, the comparison between two lineups is far less noisy
 than either number alone.
 
 ## Team ratings for future lines (`ratings.py`, decision 0020)

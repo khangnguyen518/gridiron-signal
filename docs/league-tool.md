@@ -58,8 +58,8 @@ browser, on a phone or a desktop. It holds your league's data, so it is gitignor
 - **Before kickoff:** the best free agent if he projects 2 or more points above a starter, Questionable
   starters to check 90 minutes before their game, and the next lineup lock.
 - **Close calls:** each swap's change in win probability. Tap one to preview it. Changes under 1
-  percentage point are shown as too close to call; that cutoff is an estimate of the noise in 1,000
-  simulated games, not a tested value.
+  percentage point are shown as too close to call; that cutoff is about three
+  times the measured noise of 10,000 simulated games (decision 0023).
 - **Waivers:** a second tab, by position.
 
 Players lock on the page at kickoff. It warns when the run is more than a day old or the stats are

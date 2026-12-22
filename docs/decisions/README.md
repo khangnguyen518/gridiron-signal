@@ -33,6 +33,7 @@ A new decision gets the next number. A changed decision gets a new record that m
 | 0020 | Rest-of-season projections, starting with team ratings for future lines | Proposed |
 | 0021 | Kickers and team defenses as stat lines from the lines | Accepted |
 | 0022 | Finished games count at their real score, and started players are locked | Accepted |
+| 0023 | Ten thousand simulations, one game at a time | Accepted |
 
 ## Template
 ```

@@ -84,7 +84,7 @@ def simulate(
     params: SimParams,
     n: int = 1000,
     scoring: dict[str, float] | None = None,
-    seed: int = 0,
+    seed: int | list[int] = 0,
 ) -> np.ndarray:
     """Simulated fantasy points, shape (len(rows), n), in the order of `rows`.
     rows: projected player rows (model.project output) for whole team-games."""

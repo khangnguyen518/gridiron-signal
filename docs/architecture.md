@@ -41,7 +41,7 @@ sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
                            │
                            ▼
               live.py       next week's projections   <── Kalshi lines (lines.py)
-              simulate.py   1,000 simulated games: ranges, matchup win probability
+              simulate.py   10,000 simulated games: ranges, matchup win probability
               league.py     lineup, close calls, waivers <── Sleeper API (sleeper.py)
                            │
                            ▼
