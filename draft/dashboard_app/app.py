@@ -642,6 +642,82 @@ def update_season_trend(player_name, ignore_last_game):
     return bars("points_per_game"), bars("total_actual_points")
 
 
+# -------------------------------------------------------------------- Compare
+# Once at startup, since position ranks need every player. player_week does not change while running.
+SEASON_STATS = compute_season_stats(player_week)
+SEASON_STATS = SEASON_STATS[SEASON_STATS["games_played"] > 0].sort_values("season")
+PLAYED_SEASONS = sorted(SEASON_STATS["season"].unique().astype(int).tolist())
+MAX_COMPARED = len(ui.COMPARE_STYLES)
+
+
+def _default_comparison():
+    known = set(PLAYER_OPTIONS)
+    return [n for n in draft_board.sort_values("avg_adp")["full_name"] if n in known][:2]
+
+
+compare_tab = html.Div(className="stack", children=[
+    ui.card(
+        html.Div(className="filters", children=[
+            ui.field("Players", dcc.Dropdown(
+                id="cmp-players", options=PLAYER_OPTIONS, value=_default_comparison(), multi=True,
+                placeholder=f"Pick two to {MAX_COMPARED} players"), "grow"),
+            ui.field("Season", dcc.Dropdown(
+                id="cmp-season", options=PLAYED_SEASONS[::-1], value=PLAYED_SEASONS[-1], clearable=False)),
+        ]),
+        html.P(id="cmp-note", className="soft small", style={"margin": "14px 0"}, **{"aria-live": "polite"}),
+        html.Div(id="cmp-table"),
+    ),
+    ui.card(ui.graph("cmp-weeks", 360), title="Points by week"),
+    ui.card(ui.graph("cmp-seasons", 320), title="Points a game by season"),
+])
+
+
+@app.callback(
+    [Output("cmp-table", "children"), Output("cmp-note", "children"),
+     Output("cmp-weeks", "figure"), Output("cmp-seasons", "figure")],
+    [Input("cmp-players", "value"), Input("cmp-season", "value")],
+)
+def update_comparison(names, season):
+    names = names or []
+    note = "Green is the best of the group, where a best makes sense. Hover a row name for what it means."
+    if len(names) < 2:
+        note = "Pick at least two players to compare."
+    elif len(names) > MAX_COMPARED:
+        note = f"Comparing the first {MAX_COMPARED}. Remove one to see the others. {note}"
+
+    players, weekly, yearly = [], go.Figure(), go.Figure()
+    for name, (color, symbol, dash_style) in zip(names, ui.COMPARE_STYLES):
+        rows = player_week[player_week["full_name"] == name].sort_values(["season", "week"])
+        latest = rows.iloc[-1]
+        weeks = rows[(rows["season"] == season) & (rows["player_id"] == latest["player_id"])]
+        seasons = SEASON_STATS[SEASON_STATS["player_id"] == latest["player_id"]]
+        stats = next(iter(seasons[seasons["season"] == season].to_dict("records")), {})
+        if stats:
+            stats["vs_projection"] = (stats["total_actual_points"] - stats["total_projected_points"]) / stats["games_played"]
+            stats["best_week"], stats["worst_week"] = weeks["actual_points"].max(), weeks["actual_points"].min()
+        board = next(iter(draft_board[draft_board["player_id"] == latest["player_id"]].to_dict("records")), {})
+        if board:
+            board["position_rank_display"] = f"{board['position']}{int(board['position_rank'])}"
+        players.append({"name": name, "about": latest["position"], "draft": board, "season": stats})
+
+        style = dict(mode="lines+markers", name=name, line=dict(color=color, width=2, dash=dash_style),
+                     marker=dict(symbol=symbol, size=8, color=color), hovertemplate="%{y:.1f}")
+        # every week and season, so a missed one leaves a gap instead of a line drawn across it
+        by_week = weeks.set_index("week")["actual_points"].astype(float).reindex(range(1, 19))
+        weekly.add_trace(go.Scatter(x=by_week.index, y=by_week, **style))
+        by_season = seasons.set_index("season")["points_per_game"].astype(float).reindex(PLAYED_SEASONS)
+        yearly.add_trace(go.Scatter(x=by_season.index, y=by_season, **style))
+
+    ui.style_figure(weekly, height=360, hovermode="x unified", showlegend=True)
+    weekly.update_xaxes(title="Week", tick0=1, dtick=1, range=[0.5, SEASON_MAX_WEEK.get(season, 18) + 0.5])
+    weekly.update_yaxes(rangemode="tozero")
+    ui.style_figure(yearly, height=320, hovermode="x unified", showlegend=True)
+    yearly.update_xaxes(tickmode="array", tickvals=PLAYED_SEASONS, tickangle=0,
+                        ticktext=[f"'{y % 100}" for y in PLAYED_SEASONS])
+    yearly.update_yaxes(rangemode="tozero")
+    return (ui.comparison(players, season, CURRENT_SEASON) if players else None), note, weekly, yearly
+
+
 # --------------------------------------------------------------- Season Stats
 season_stats_tab = html.Div(className="stack", children=[
     ui.card(
@@ -1013,11 +1089,6 @@ def navigate_to_drilldown_from_live_draft(active_cell, virtual_data, raw_data):
 
 
 # ------------------------------------------------------------------ Hover card
-# Once at startup, since position ranks need every player. player_week does not change while running.
-SEASON_STATS = compute_season_stats(player_week)
-SEASON_STATS = SEASON_STATS[SEASON_STATS["games_played"] > 0].sort_values("season")
-
-
 @app.server.route("/player-card")
 def player_card():
     """The card assets/hover.js shows for a hovered name. Without a season, the last one he played."""
@@ -1041,7 +1112,8 @@ def player_card():
 # --------------------------------------------------------------------- Layout
 TABS = [
     ("Board", "draft-board", draft_board_tab), ("Tiers", "draft-tiers", draft_tiers_tab),
-    ("Player", "drilldown", drilldown_tab), ("Season stats", "season-stats", season_stats_tab),
+    ("Player", "drilldown", drilldown_tab), ("Compare", "compare", compare_tab),
+    ("Season stats", "season-stats", season_stats_tab),
     ("Live draft", "live-draft", live_draft_tab),
 ]
 app.layout = html.Main(className="wrap", children=[

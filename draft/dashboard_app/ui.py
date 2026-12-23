@@ -16,6 +16,10 @@ ALL = "All"
 ACTUAL_COLOR = "#1f9d63"
 PROJECTED_COLOR = "#d9742f"
 GUIDE_COLOR = "#8a9098"
+# Compared players, in the order picked. Orange and green are close for some color blind readers, so each
+# line also has its own marker and dash.
+COMPARE_STYLES = [("#3b7ddd", "circle", "solid"), ("#d9742f", "square", "dash"),
+                  ("#1f9d63", "diamond", "dot"), ("#c2569a", "triangle-up", "dashdot")]  # fmt: skip
 
 
 def order_positions(found):
@@ -300,6 +304,60 @@ def player_card(name, position, team, season, weeks, seasons):
         out.append("<h4><span>Points a game by season</span><span>\u2190 \u2192 change year</span></h4>"
                    + _season_chart(seasons, season))
     return "".join([*out, "</div>"])
+
+
+# (label, key, format, which end is best). No best where a comparison would mislead: ranks and schedules are
+# within one position, and a high scorer usually swings more.
+DRAFT_ROWS = [
+    ("Position rank", "position_rank_display", "", None), ("ADP", "avg_adp", ".1f", None),
+    ("Tier", "position_tier", ".0f", None), ("Projected points a game", "projected_points", ".1f", max),
+    ("VORP", "vorp", "+.1f", max), ("Expert rank", "avg_rank", ".1f", min),
+    ("Landmine", "landmine_score", "+.1f", None), ("Injury rate", "injury_rate", ".0%", min),
+    ("Schedule rank", "season_sos_rank", ".0f", None), ("Bye", "bye_week", ".0f", None),
+]  # fmt: skip
+SEASON_ROWS = [
+    ("Team", "team", "", None), ("Position rank", "positional_rank", ".0f", None),
+    ("Points a game", "points_per_game", ".1f", max), ("Total points", "total_actual_points", ".1f", max),
+    ("Games", "games_played", ".0f", max), ("Points a game vs projection", "vs_projection", "+.1f", max),
+    ("Best week", "best_week", ".1f", max), ("Worst week", "worst_week", ".1f", max),
+    ("Swing", "points_stddev", ".1f", None),
+]  # fmt: skip
+
+
+def _missing(v):
+    return v is None or v != v or str(v) == "<NA>"
+
+
+def comparison(players, season, draft_season):
+    """Players side by side. Each is a dict: name, about, `draft` (his board row, or empty) and `season` (his
+    stats that season, or empty). The best number in a row is marked when players differ."""
+
+    def rows(title, specs, part):
+        out = [html.Tr(html.Th(title, colSpan=len(players) + 1, scope="colgroup"), className="part")]
+        for label, key, spec, best in specs:
+            values = [None if _missing(p[part].get(key)) else p[part][key] for p in players]
+            shown = [format(v, spec) if v is not None else "\u2013" for v in values]
+            known = [v for v in values if v is not None]
+            top = format(best(known), spec) if best and len(set(shown) - {"\u2013"}) > 1 else None
+            out.append(html.Tr([
+                html.Th(label, scope="row", title=HELP.get(key)),
+                *(html.Td(s, className="best" if top is not None and s == top else None) for s in shown),
+            ]))  # fmt: skip
+        return out
+
+    head = [
+        html.Th([html.Span(className="dot", style={"background": color}), p["name"],
+                 html.Span(p["about"], className="soft small")], scope="col")
+        for p, (color, _, _) in zip(players, COMPARE_STYLES)
+    ]  # fmt: skip
+    return html.Div(
+        html.Table([
+            html.Thead(html.Tr([html.Td(), *head])),
+            html.Tbody(rows(f"{draft_season} draft outlook", DRAFT_ROWS, "draft")
+                       + rows(f"{season} season", SEASON_ROWS, "season")),
+        ], className="versus"),
+        className="versus-scroll", tabIndex=0, role="region", **{"aria-label": "Player comparison"},
+    )  # fmt: skip
 
 
 def picks_so_far(picks):

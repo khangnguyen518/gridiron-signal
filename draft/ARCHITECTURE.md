@@ -186,7 +186,9 @@ read CSS variables, so the stylesheet also recolors chart text and grid lines.
 **Tabs**: Board (cheat sheet; Player stays pinned, and the Columns buttons
 switch between Value, Role, Risk and schedule, last season, or everything),
 Tiers (players grouped by tier, by position or for the flex spot, click one to open the Player tab), Player
-(headline numbers, points by week, season trend), Season stats (sortable
+(headline numbers, points by week, season trend), Compare (two to four players
+side by side: draft outlook, one season's stats, points by week and by season;
+the best number in a row is marked only where a best makes sense), Season stats (sortable
 table and projected-vs-actual scatter), Live draft (your turn, players left,
 latest picks, players left in each tier).
 

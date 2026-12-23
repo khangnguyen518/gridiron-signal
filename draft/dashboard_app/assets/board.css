@@ -118,6 +118,21 @@ details.words dt{font-weight:600}details.words dd{color:var(--soft)}
 .stats dd{font-size:26px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:20px}
 
+/* Compare */
+.dash-dropdown-actions{display:none!important}
+.versus-scroll{overflow-x:auto}
+.versus{width:100%;border-collapse:separate;border-spacing:0;font-size:15px}
+.versus :is(th,td){padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}
+.versus tbody th{text-align:left;color:var(--soft)}
+.versus tbody th[title]{cursor:help}
+.versus :is(th:first-child,td:first-child){position:sticky;left:0;z-index:1;background:var(--card)}
+.versus thead th{font-weight:600;font-size:16px;vertical-align:bottom}
+.versus thead .soft{display:block;font-weight:400}
+.versus .part th{padding-top:22px;color:var(--ink);font-weight:600}
+.versus .best{color:var(--up);font-weight:650}
+.versus .dot{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%}
+@media(max-width:640px){.versus :is(th,td){padding:9px 6px}.versus :is(thead,tbody) th{white-space:normal}.versus tbody th:first-child{min-width:104px}.versus thead th{font-size:14px;min-width:84px}}
+
 /* Live draft */
 .live{display:grid;gap:20px;align-items:start;grid-template-columns:minmax(0,1fr)}
 .side{display:grid;gap:20px;align-content:start;grid-template-columns:minmax(0,1fr)}

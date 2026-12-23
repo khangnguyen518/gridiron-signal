@@ -120,3 +120,31 @@ def test_player_card_without_games():
     )
     card = ui.player_card("Rookie", "WR", "", 2026, weeks, seasons)
     assert "No games played in 2026." in card and "<polyline" in card and "<rect" not in card
+
+
+def test_comparison_marks_the_best_only_where_it_makes_sense():
+    nan = float("nan")
+    a = {
+        "name": "A",
+        "about": "RB",
+        "draft": {"avg_adp": 3.0, "vorp": 5.0, "avg_rank": 4.0, "injury_rate": nan},
+    }
+    b = {
+        "name": "B",
+        "about": "WR",
+        "draft": {"avg_adp": 9.0, "vorp": 2.0, "avg_rank": 2.0, "injury_rate": 0.1},
+    }
+    a["season"], b["season"] = (
+        {"points_per_game": 20.04, "games_played": 14},
+        {"points_per_game": 20.0, "games_played": 9},
+    )
+    table = ui.comparison([a, b], 2026, 2026).children
+    rows = [r.children for r in table.children[1].children if getattr(r, "className", None) != "part"]
+    body = {label.children: cells for label, *cells in rows}
+    cells = lambda row: [(c.children, c.className) for c in body[row]]
+    assert cells("ADP") == [("3.0", None), ("9.0", None)]
+    assert cells("VORP") == [("+5.0", "best"), ("+2.0", None)]
+    assert cells("Expert rank") == [("4.0", None), ("2.0", "best")]
+    assert cells("Injury rate") == [("\u2013", None), ("10%", None)]  # nothing to compare with
+    assert cells("Points a game") == [("20.0", None), ("20.0", None)]  # the same once rounded
+    assert cells("Games") == [("14", "best"), ("9", None)]
