@@ -5,15 +5,16 @@ import threading
 
 from google.cloud import bigquery
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import dash
-from dash import dcc, html, dash_table
+from dash import ALL, ctx, dcc, html
 from dash.dependencies import Input, Output, State
 from dotenv import load_dotenv
 
 from nfl_model import config as nflm_config, draft_odds
+
+import ui
 
 load_dotenv()
 
@@ -233,7 +234,7 @@ def _run_draft_day_refresh():
         _draft_refresh_state["in_progress"] = False
 
 
-POSITIONS = sorted(draft_board["position"].dropna().unique().tolist())
+POSITIONS = ui.order_positions(draft_board["position"].dropna().unique().tolist())
 SEASONS = sorted(player_week["season"].dropna().unique().astype(int).tolist())
 PAST_SEASONS = [s for s in SEASONS if s < CURRENT_SEASON][-5:]
 PLAYER_OPTIONS = sorted(player_week["full_name"].dropna().unique().tolist())
@@ -376,146 +377,18 @@ def apply_ignore_last_game(dff, exclude_last_game):
     return round2(dff)
 
 
-# ------------------------------------------------------------------- Theme
-BG = "#0d1117"
-CARD_BG = "#161b22"
-CARD_BG_ALT = "#1c2128"
-BORDER = "#2a313c"
-ACCENT = "#3ee6c4"
-ACCENT_DIM = "#1f8f78"
-TEXT = "#f2f6fa"
-MUTED = "#b7c2cc"
-PROJECTED_COLOR = "#f2a65a"
+BOARD_VIEWS = ui.board_columns(CURRENT_SEASON - 1)
+IGNORE_LABEL = "Leave out each season's last game"
 
-CARD_STYLE = {
-    "backgroundColor": CARD_BG, "padding": "20px", "borderRadius": "12px",
-    "border": f"1px solid {BORDER}", "boxShadow": "0 4px 14px rgba(0,0,0,0.35)",
-}
-LABEL_STYLE = {
-    "fontWeight": "700", "color": MUTED, "display": "block",
-    "marginBottom": "10px", "fontSize": "12px", "textTransform": "uppercase",
-    "letterSpacing": "0.05em",
-}
-TABLE_STYLE_CELL = {
-    "padding": "10px", "fontSize": "13px", "fontFamily": "'Inter', 'Segoe UI', sans-serif",
-    "backgroundColor": CARD_BG, "color": TEXT, "border": "none",
-    "borderBottom": f"1px solid {BORDER}",
-}
-TABLE_STYLE_HEADER = {
-    "fontWeight": "700", "backgroundColor": CARD_BG_ALT, "color": MUTED,
-    "border": "none", "borderBottom": f"2px solid {ACCENT}", "textTransform": "uppercase",
-    "fontSize": "11px", "letterSpacing": "0.04em",
-}
-TABLE_STYLE_DATA_CONDITIONAL = [
-    {"if": {"row_index": "odd"}, "backgroundColor": CARD_BG_ALT},
-    {"if": {"state": "active"}, "backgroundColor": "#22303a", "border": f"1px solid {ACCENT}"},
-]
-TABLE_STYLE_FILTER = {
-    "backgroundColor": CARD_BG_ALT, "border": f"1px solid {BORDER}",
-}
-TAB_STYLE = {
-    "backgroundColor": BG, "color": MUTED, "border": "none", "padding": "14px 22px",
-    "fontWeight": "600", "fontSize": "14px",
-}
-TAB_SELECTED_STYLE = {
-    "backgroundColor": CARD_BG, "color": ACCENT, "border": "none",
-    "borderBottom": f"3px solid {ACCENT}", "padding": "14px 22px",
-    "fontWeight": "700", "fontSize": "14px",
-}
-
-PLOTLY_LAYOUT_DEFAULTS = dict(
-    template="plotly_dark",
-    paper_bgcolor=CARD_BG, plot_bgcolor=CARD_BG,
-    font=dict(color=TEXT, family="'Inter', 'Segoe UI', sans-serif"),
-)
-
-app = dash.Dash(__name__)
+app = dash.Dash(__name__, title="Draft helper")
 app.index_string = """<!DOCTYPE html>
-<html>
+<html lang="en">
     <head>
         {%metas%}
-        <title>Fantasy Football Draft Helper</title>
+        <title>{%title%}</title>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
         {%favicon%}
         {%css%}
-        <style>
-            body { background-color: """ + BG + """; margin: 0; }
-            ::-webkit-scrollbar { width: 10px; height: 10px; }
-            ::-webkit-scrollbar-track { background: """ + BG + """; }
-            ::-webkit-scrollbar-thumb { background: """ + BORDER + """; border-radius: 6px; }
-            /* Dark-theme overrides for dcc.Dropdown. Dash 4.x rewrote this
-               component entirely (no more react-select) -- the real classes
-               are dash-dropdown-* (confirmed by grepping the installed
-               dash/dcc/async-dropdown.js bundle), not the old .Select-*
-               names a previous pass of this file targeted, which is why the
-               dropdown boxes were rendering with unstyled default white
-               backgrounds and near-invisible light text the whole time. */
-            /* Dash's dropdown component ships its own font-family (reads
-               like a plain system-default sans-serif) that doesn't inherit
-               the app's font set on the outer layout div -- explicit
-               font-family here makes the dropdown's text match the
-               surrounding labels/body copy instead of visibly clashing. */
-            .dash-dropdown-trigger, .dash-dropdown-content, .dash-dropdown-search,
-            .dash-dropdown-wrapper, .dash-dropdown-grid-container,
-            .dash-dropdown-value, .dash-dropdown-value-item, .dash-dropdown-placeholder,
-            .dash-dropdown-value-count, .dash-dropdown-option, .dash-dropdown-search input {
-                font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important;
-            }
-            .dash-dropdown-trigger, .dash-dropdown-content, .dash-dropdown-search,
-            .dash-dropdown-wrapper, .dash-dropdown-grid-container {
-                background-color: """ + CARD_BG_ALT + """ !important;
-                border-color: """ + BORDER + """ !important;
-                color: """ + TEXT + """ !important;
-            }
-            /* The search box's actual <input> ignores its parent div's
-               background (browser default white wins regardless of
-               !important on the wrapper) -- has to be targeted directly,
-               plus a bare "input" fallback inside the dropdown content in
-               case of an extra unstyled wrapper level. */
-            .dash-dropdown-search input, .dash-dropdown-content input,
-            .dash-dropdown-value, .dash-dropdown-value-item, .dash-dropdown-placeholder,
-            .dash-dropdown-value-count {
-                background-color: """ + CARD_BG_ALT + """ !important;
-                color: """ + TEXT + """ !important;
-            }
-            .dash-dropdown-options { background-color: """ + CARD_BG_ALT + """ !important; }
-            .dash-dropdown-option { background-color: """ + CARD_BG_ALT + """ !important; color: """ + TEXT + """ !important; }
-            .dash-dropdown-option:hover, .dash-dropdown-option[aria-selected="true"] {
-                background-color: """ + ACCENT_DIM + """ !important; color: """ + TEXT + """ !important;
-            }
-            .dash-dropdown-trigger-icon, .dash-dropdown-search-icon, .dash-dropdown-clear {
-                color: """ + MUTED + """ !important; fill: """ + MUTED + """ !important;
-            }
-            /* "Select All" / "Deselect All" (multi=True only) rendered as
-               default-blue links against the dark panel -- clashing and
-               hard to read; recolor to the accent so they read as actions,
-               not broken/unstyled text. */
-            .dash-dropdown-actions { background-color: """ + CARD_BG_ALT + """ !important; }
-            .dash-dropdown-action-button {
-                color: """ + ACCENT + """ !important; background-color: transparent !important;
-                cursor: pointer;
-            }
-            .dash-dropdown-action-button:hover { color: """ + TEXT + """ !important; }
-
-            /* dcc.Checklist's own class name (dash-checklist) was already
-               correct in an earlier pass -- verified the underlying
-               callback logic for both "Ignore Last Game" toggles was
-               computing correctly all along, so this was never the actual
-               bug. Kept/tightened anyway for a clearer checked-state
-               affordance against the dark background. */
-            .dash-checklist label { color: """ + TEXT + """ !important; font-size: 13px; cursor: pointer; }
-            .dash-checklist input[type="checkbox"] { accent-color: """ + ACCENT + """; cursor: pointer; }
-
-            /* DataTable's per-column filter row ships with no dark-theme styling
-               of its own by default (style_filter only covers the cell wrapper,
-               not the underlying <input>), so it rendered as a light input with
-               near-invisible text against the rest of the dark table. */
-            .dash-filter input, input.dash-filter--case {
-                background-color: """ + CARD_BG_ALT + """ !important;
-                color: """ + TEXT + """ !important;
-                border: 1px solid """ + BORDER + """ !important;
-            }
-            .dash-filter input::placeholder { color: """ + MUTED + """ !important; opacity: 1 !important; }
-        </style>
     </head>
     <body>
         {%app_entry%}
@@ -528,91 +401,32 @@ app.index_string = """<!DOCTYPE html>
 </html>"""
 
 # ---------------------------------------------------------------- Draft Board
-draft_board_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
-    html.Div(style={"display": "flex", "gap": "20px"}, children=[
-        html.Div(style={**CARD_STYLE, "flex": "1", "maxWidth": "320px"}, children=[
-            html.Label("Position:", style=LABEL_STYLE),
-            dcc.Dropdown(
-                id="db-position-dropdown",
-                options=[{"label": p, "value": p} for p in POSITIONS],
-                value=POSITIONS, multi=True,
-            ),
+draft_board_tab = html.Div(className="stack", children=[
+    ui.card(
+        html.Div(className="filters", children=[
+            ui.position_chips("db-position", POSITIONS),
+            ui.field("Columns", ui.chips("db-view", list(BOARD_VIEWS), "Value")),
+            ui.check("db-ignore-last-game", IGNORE_LABEL, "ignore"),
         ]),
-        html.Div(style={**CARD_STYLE, "flex": "1", "display": "flex", "flexDirection": "column", "justifyContent": "center"}, children=[
-            html.Label(f"{CURRENT_SEASON - 1} Stats Options:", style=LABEL_STYLE),
-            dcc.Checklist(id="db-ignore-last-game", options=[{"label": " Ignore Last Game of Season", "value": "ignore"}], value=[]),
-        ]),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.P("Click a player's name to jump to their drill-down.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="db-table",
-            columns=[
-                # Identity (frozen, see fixed_columns below) -- Pos Rank
-                # already embeds position ("WR23"), so a separate Pos
-                # column next to it was pure redundancy.
-                {"name": "Tier", "id": "position_tier", "type": "numeric"},
-                {"name": "Pos Rank", "id": "position_rank_display"},
-                {"name": "Player", "id": "full_name"},
-                {"name": "Team", "id": "team"},
-                # Projection / value -- the primary "should I draft this
-                # player" signal, so it leads the scrollable region.
-                {"name": "Proj PPG", "id": "projected_points", "type": "numeric", "format": {"specifier": ".2f"}},
-                {"name": "VORP", "id": "vorp", "type": "numeric", "format": {"specifier": "+.2f"}},
-                # Market consensus -- where ADP/experts have this player,
-                # and how much the two disagree (landmine_score).
-                {"name": "Avg ADP", "id": "avg_adp", "type": "numeric", "format": {"specifier": ".1f"}},
-                {"name": "Avg Rank", "id": "avg_rank", "type": "numeric", "format": {"specifier": ".1f"}},
-                {"name": "Landmine", "id": "landmine_score", "type": "numeric", "format": {"specifier": "+.1f"}},
-                # Role / opportunity -- context for WHY the projection might
-                # under/overstate this player's real value.
-                {"name": "Depth Chart Rank", "id": "depth_chart_order", "type": "numeric"},
-                {"name": "Trailing Snap %", "id": "trailing_snap_share_avg", "type": "numeric", "format": {"specifier": ".1%"}},
-                {"name": "Handcuff For", "id": "handcuff_for"},
-                {"name": "O-Line Pass Block", "id": "oline_avg_pass_block", "type": "numeric", "format": {"specifier": ".1f"}},
-                {"name": "O-Line Run Block", "id": "oline_avg_run_block", "type": "numeric", "format": {"specifier": ".1f"}},
-                # Risk.
-                {"name": "Injury", "id": "injury_status"},
-                {"name": "Injury Rate", "id": "injury_rate", "type": "numeric", "format": {"specifier": ".0%"}},
-                # Schedule.
-                {"name": "Bye", "id": "bye_week", "type": "numeric"},
-                {"name": "SOS Rank", "id": "season_sos_rank", "type": "numeric"},
-                # Prior-season reference -- historical context, least
-                # time-critical during an actual draft, so it trails.
-                {"name": f"{CURRENT_SEASON - 1} PPG", "id": "last_season_points_per_game", "type": "numeric", "format": {"specifier": ".2f"}},
-                {"name": f"{CURRENT_SEASON - 1} Total", "id": "last_season_total_points", "type": "numeric", "format": {"specifier": ".2f"}},
-                {"name": f"{CURRENT_SEASON - 1} Std Dev", "id": "last_season_points_stddev", "type": "numeric", "format": {"specifier": ".2f"}},
-                {"name": f"{CURRENT_SEASON - 1} Avg Pts vs Proj", "id": "last_season_avg_pts_vs_projected", "type": "numeric", "format": {"specifier": "+.2f"}},
-            ],
-            sort_action="native", page_size=25,
-            sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
-            # Pins Tier/Pos Rank/Player/Team (the 4 identity columns) on the
-            # left while the remaining stat/ADP columns scroll horizontally,
-            # and pins the header row so it stays visible scrolling down
-            # through 25 rows/page -- fixed_columns/fixed_rows both require
-            # an explicit cell width or frozen headers/columns render
-            # collapsed/misaligned.
-            fixed_columns={"headers": True, "data": 4},
-            fixed_rows={"headers": True},
-            style_table={"overflowX": "auto", "minWidth": "100%"},
-            style_cell={**TABLE_STYLE_CELL, "minWidth": "90px", "width": "110px", "maxWidth": "220px"},
-            style_header=TABLE_STYLE_HEADER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL + [
-                {"if": {"column_id": "full_name"}, "color": ACCENT, "fontWeight": "600",
-                 "textDecoration": "underline", "cursor": "pointer"},
-            ],
-        ),
-    ]),
+        ui.table("db-table", BOARD_VIEWS["Value"], links=True, page_size=25,
+                 sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
+                 conditional=[{"if": {"column_id": "injury_status"}, "color": "var(--low)"}]),
+        ui.glossary(),
+    ),
 ])
+
+
+@app.callback(Output("db-table", "columns"), Input("db-view", "value"))
+def update_board_view(view):
+    return BOARD_VIEWS.get(view, BOARD_VIEWS["Value"])
 
 
 @app.callback(
     Output("db-table", "data"),
-    [Input("db-position-dropdown", "value"), Input("db-ignore-last-game", "value")],
+    [Input("db-position", "value"), Input("db-ignore-last-game", "value")],
 )
-def update_draft_board(positions, ignore_last_game):
-    dff = draft_board[draft_board["position"].isin(positions or POSITIONS)].copy()
+def update_draft_board(position, ignore_last_game):
+    dff = draft_board[draft_board["position"].isin(ui.positions_for(position, POSITIONS))].copy()
     dff = apply_ignore_last_game(dff, "ignore" in (ignore_last_game or []))
     # "WR23"-style display for the Pos Rank column -- position_rank itself
     # (used for sorting below) stays numeric; this is a separate
@@ -649,98 +463,74 @@ def navigate_to_drilldown(active_cell, virtual_data, raw_data):
 
 
 # ---------------------------------------------------------------- Draft Tiers
-draft_tiers_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
-    html.Div(style={**CARD_STYLE, "maxWidth": "320px"}, children=[
-        html.Label("Position:", style=LABEL_STYLE),
-        dcc.Dropdown(
-            id="tiers-position-dropdown",
-            options=[{"label": p, "value": p} for p in POSITIONS],
-            value=POSITIONS[0] if POSITIONS else None, clearable=False,
-        ),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.P("Click a player's bar to jump to their drill-down.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dcc.Graph(id="tiers-graph"),
-    ]),
+draft_tiers_tab = html.Div(className="stack", children=[
+    ui.card(
+        html.Div(className="filters", children=[
+            ui.field("Position", ui.chips("tiers-position", POSITIONS, "RB" if "RB" in POSITIONS else POSITIONS[0])),
+        ]),
+        html.P("The top 40 by projected points a game. Players in one tier are close to interchangeable, "
+               "so the last one left in a tier is the one to worry about.",
+               className="soft small", style={"margin": "14px 0", "maxWidth": "46em"}),
+        html.Div(id="tiers-list"),
+    ),
 ])
 
 
-@app.callback(Output("tiers-graph", "figure"), Input("tiers-position-dropdown", "value"))
+@app.callback(Output("tiers-list", "children"), Input("tiers-position", "value"))
 def update_tiers(position):
-    dff = draft_board[draft_board["position"] == position].sort_values("position_rank").head(40)
-    dff = dff.iloc[::-1]  # top player at top of the horizontal bar
-    fig = px.bar(
-        dff, x="projected_points", y="full_name", orientation="h",
-        color=dff["position_tier"].astype(str),
-        title=f"{position} Draft Tiers (by projected points, gap-based tier breaks)",
-        labels={"projected_points": "Projected Points", "full_name": "", "color": "Tier"},
-        color_discrete_sequence=px.colors.sequential.Teal_r,
-    )
-    fig.update_layout(**PLOTLY_LAYOUT_DEFAULTS, margin=dict(t=60, b=40, l=120, r=40), height=900, legend_title_text="Tier")
-    return fig
+    return ui.tier_list(draft_board[draft_board["position"] == position].sort_values("position_rank").head(40))
 
 
 # ---------------------------------------------------------- Player Drill-Down
-drilldown_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
-    html.Div(style={"display": "flex", "gap": "20px"}, children=[
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
-            html.Label("Player:", style=LABEL_STYLE),
-            dcc.Dropdown(id="dd-player-dropdown", options=[{"label": p, "value": p} for p in PLAYER_OPTIONS],
-                         value=PLAYER_OPTIONS[0] if PLAYER_OPTIONS else None, clearable=False),
-            html.Div(id="dd-player-info", style={"marginTop": "10px", "color": MUTED, "fontSize": "13px"}),
+def _default_player():
+    """The player drafted earliest, so the tab opens on someone worth looking at."""
+    for name in draft_board.sort_values("avg_adp")["full_name"]:
+        if name in set(PLAYER_OPTIONS):
+            return name
+    return PLAYER_OPTIONS[0] if PLAYER_OPTIONS else None
+
+
+drilldown_tab = html.Div(className="stack", children=[
+    ui.card(
+        html.Div(className="filters", children=[
+            ui.field("Player", dcc.Dropdown(
+                id="dd-player-dropdown", options=[{"label": p, "value": p} for p in PLAYER_OPTIONS],
+                value=_default_player(), clearable=False), "grow"),
+            # Opens on 2025, the last completed season, so the chart starts with real games.
+            ui.field("Season", dcc.Dropdown(
+                id="dd-season-dropdown", options=[{"label": s, "value": s} for s in SEASONS],
+                value=2025 if 2025 in SEASONS else (SEASONS[-1] if SEASONS else None), clearable=False)),
+            ui.check("dd-ignore-last-game", IGNORE_LABEL, "ignore"),
         ]),
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
-            html.Label("Season:", style=LABEL_STYLE),
-            dcc.Dropdown(id="dd-season-dropdown", options=[{"label": s, "value": s} for s in SEASONS],
-                         # Hardcoded to 2025 (not derived from PAST_SEASONS[-1]) --
-                         # the last full completed season, so the chart opens
-                         # with a real "Actual" line by default instead of
-                         # 2026 (no games played yet).
-                         value=2025 if 2025 in SEASONS else (SEASONS[-1] if SEASONS else None),
-                         clearable=False),
-        ]),
-        html.Div(style={**CARD_STYLE, "flex": "1", "display": "flex", "flexDirection": "column", "justifyContent": "center"}, children=[
-            html.Label("Season-Trend Options:", style=LABEL_STYLE),
-            dcc.Checklist(id="dd-ignore-last-game", options=[{"label": " Ignore Last Game of Season", "value": "ignore"}], value=[]),
-        ]),
+        html.Div(id="dd-player-info", style={"marginTop": "22px"}),
+    ),
+    ui.card(ui.graph("dd-graph"), title="Points by week"),
+    html.Div(className="two", children=[
+        ui.card(ui.graph("dd-ppg-by-season-graph", 260), title="Points a game by season"),
+        ui.card(ui.graph("dd-total-by-season-graph", 260), title="Total points by season"),
     ]),
-    html.Div(style=CARD_STYLE, children=[dcc.Graph(id="dd-graph")]),
-    html.Div(style=CARD_STYLE, children=[
-        dash_table.DataTable(
-            id="dd-table",
-            columns=[
-                {"name": c, "id": c, "type": "numeric" if c not in ("week",) else "numeric"} for c in [
-                    "week", "actual_points", "projected_points", "rush_att", "rush_yd", "rush_td",
-                    "rec_tgt", "receptions", "rec_yd", "rec_td", "pass_att", "pass_yd", "pass_td",
-                    "snap_share",
-                ]
-            ],
-            sort_action="native", page_size=20,
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL,
-        ),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.P("Season-by-season stats for this player, most recent first.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="dd-season-stats-table",
-            columns=[
-                {"name": c, "id": c} for c in [
-                    "season", "team", "games_played", "total_actual_points",
-                    "points_per_game", "points_stddev", "positional_rank",
-                ]
-            ],
-            sort_action="native", page_size=10,
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL,
-        ),
-    ]),
-    html.Div(style={"display": "flex", "gap": "20px"}, children=[
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[dcc.Graph(id="dd-ppg-by-season-graph")]),
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[dcc.Graph(id="dd-total-by-season-graph")]),
-    ]),
+    ui.card(
+        ui.table("dd-table", [
+            {"name": n, "id": c, "type": "numeric", **({"format": {"specifier": s}} if s else {})} for n, c, s in [
+                ("Week", "week", ""), ("Points", "actual_points", ".1f"), ("Projected", "projected_points", ".1f"),
+                ("Carries", "rush_att", ""), ("Rush yds", "rush_yd", ""), ("Rush TD", "rush_td", ""),
+                ("Targets", "rec_tgt", ""), ("Catches", "receptions", ""), ("Rec yds", "rec_yd", ""),
+                ("Rec TD", "rec_td", ""), ("Pass att", "pass_att", ""), ("Pass yds", "pass_yd", ""),
+                ("Pass TD", "pass_td", ""), ("Snaps", "snap_share", ".0%"),
+            ]
+        ], page_size=20),
+        title="Week by week",
+    ),
+    ui.card(
+        ui.table("dd-season-stats-table", [
+            {"name": "Season", "id": "season"}, {"name": "Team", "id": "team"},
+            *({"name": n, "id": c, "type": "numeric", "format": {"specifier": s}} for n, c, s in [
+                ("Games", "games_played", ".0f"), ("Total", "total_actual_points", ".1f"),
+                ("PPG", "points_per_game", ".1f"), ("Swing", "points_stddev", ".1f"),
+            ]),
+        ], page_size=10),
+        title="Season by season",
+    ),
 ])
 
 
@@ -753,24 +543,36 @@ def update_drilldown(player_name, season, ignore_last_game):
     if "ignore" in (ignore_last_game or []):
         dff = dff[dff["week"] != SEASON_MAX_WEEK.get(season)]
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=dff["week"], y=dff["actual_points"], mode="lines+markers", name="Actual", line=dict(color=ACCENT)))
-    fig.add_trace(go.Scatter(x=dff["week"], y=dff["projected_points"], mode="lines+markers", name="Projected", line=dict(color=PROJECTED_COLOR)))
-    fig.update_layout(
-        **PLOTLY_LAYOUT_DEFAULTS,
-        title=f"{player_name} -- Actual vs Projected Points ({season})",
-        xaxis_title="Week", yaxis_title="Points",
-        hovermode="x unified", margin=dict(t=60, b=40, l=40, r=40),
-    )
+    fig.add_trace(go.Scatter(x=dff["week"], y=dff["projected_points"], mode="lines", name="Projected",
+                             line=dict(color=ui.PROJECTED_COLOR, width=2, dash="dash"), hovertemplate="%{y:.1f}"))
+    fig.add_trace(go.Scatter(x=dff["week"], y=dff["actual_points"], mode="lines+markers", name="Actual",
+                             line=dict(color=ui.ACTUAL_COLOR, width=2), marker=dict(size=8), hovertemplate="%{y:.1f}"))
+    ui.style_figure(fig, hovermode="x unified")
+    fig.update_xaxes(title="Week", tick0=1, dtick=1, range=[0.5, SEASON_MAX_WEEK.get(season, 18) + 0.5])
+    fig.update_yaxes(rangemode="tozero")
     return fig, round2(dff).to_dict("records")
 
 
-@app.callback(Output("dd-player-info", "children"), Input("dd-player-dropdown", "value"))
-def update_player_info(player_name):
+@app.callback(
+    Output("dd-player-info", "children"),
+    [Input("dd-player-dropdown", "value"), Input("dd-season-dropdown", "value"), Input("dd-ignore-last-game", "value")],
+)
+def update_player_info(player_name, season, ignore_last_game):
     rows = player_week[player_week["full_name"] == player_name]
     if rows.empty:
         return ""
     latest = rows.sort_values(["season", "week"]).iloc[-1]
-    return f"Team: {latest['team']}  |  Position: {latest['position']}"
+    head = [html.H2(player_name), html.P(f"{latest['position']}, {latest['team']}", className="soft")]
+    played = compute_season_stats(rows[rows["season"] == season], exclude_last_game="ignore" in (ignore_last_game or []))
+    played = played[played["games_played"] > 0]
+    if played.empty:
+        return [*head, html.P(f"No games played in {season}.", style={"marginTop": "14px"})]
+    s = played.iloc[0]
+    items = [("Points a game", f"{s['points_per_game']:.1f}"), ("Total points", f"{s['total_actual_points']:.1f}"),
+             ("Games", f"{int(s['games_played'])}")]
+    if pd.notna(s["points_stddev"]):
+        items.append(("Weekly swing", f"{s['points_stddev']:.1f}"))
+    return [*head, ui.stats(items)]
 
 
 @app.callback(
@@ -788,7 +590,7 @@ def update_season_stats_table(player_name, ignore_last_game):
     stats = stats[stats["games_played"] > 0].sort_values("season", ascending=False)
     return stats[[
         "season", "team", "games_played", "total_actual_points",
-        "points_per_game", "points_stddev", "positional_rank",
+        "points_per_game", "points_stddev",
     ]].to_dict("records")
 
 
@@ -802,91 +604,74 @@ def update_season_trend(player_name, ignore_last_game):
     stats = compute_season_stats(pw, exclude_last_game=exclude_last_game)
     stats = stats[stats["season"].isin(PAST_SEASONS)].sort_values("season")
 
-    ppg_fig = px.bar(
-        stats, x="season", y="points_per_game",
-        title=f"{player_name} -- Points Per Game by Season (last {len(PAST_SEASONS)})",
-        labels={"season": "Season", "points_per_game": "Points / Game"},
-        color_discrete_sequence=[ACCENT],
-    )
-    ppg_fig.update_layout(**PLOTLY_LAYOUT_DEFAULTS, margin=dict(t=60, b=40, l=40, r=40), xaxis=dict(type="category"))
+    def bars(col):
+        fig = go.Figure(go.Bar(
+            x=stats["season"].astype(str), y=stats[col], text=stats[col].map("{:.1f}".format), textposition="outside",
+            cliponaxis=False, marker=dict(color=ui.ACTUAL_COLOR, cornerradius=4), width=0.55,
+            hovertemplate="%{x}: %{y:.1f}<extra></extra>",
+        ))
+        ui.style_figure(fig, height=260)
+        fig.update_xaxes(type="category")
+        fig.update_yaxes(visible=False)
+        return fig
 
-    total_fig = px.bar(
-        stats, x="season", y="total_actual_points",
-        title=f"{player_name} -- Total Points by Season (last {len(PAST_SEASONS)})",
-        labels={"season": "Season", "total_actual_points": "Total Points"},
-        color_discrete_sequence=[PROJECTED_COLOR],
-    )
-    total_fig.update_layout(**PLOTLY_LAYOUT_DEFAULTS, margin=dict(t=60, b=40, l=40, r=40), xaxis=dict(type="category"))
-    return ppg_fig, total_fig
+    return bars("points_per_game"), bars("total_actual_points")
 
 
 # --------------------------------------------------------------- Season Stats
-season_stats_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
-    html.Div(style={"display": "flex", "gap": "20px"}, children=[
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
-            html.Label("Season:", style=LABEL_STYLE),
-            dcc.Dropdown(id="ss-season-dropdown", options=[{"label": s, "value": s} for s in SEASONS],
-                         value=SEASONS[-2] if len(SEASONS) > 1 else (SEASONS[0] if SEASONS else None), clearable=False),
+season_stats_tab = html.Div(className="stack", children=[
+    ui.card(
+        html.Div(className="filters", children=[
+            ui.field("Season", dcc.Dropdown(
+                id="ss-season-dropdown", options=[{"label": s, "value": s} for s in SEASONS],
+                value=SEASONS[-2] if len(SEASONS) > 1 else (SEASONS[0] if SEASONS else None), clearable=False)),
+            ui.position_chips("ss-position", POSITIONS),
+            ui.check("ss-ignore-last-game", IGNORE_LABEL, "ignore"),
         ]),
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
-            html.Label("Position:", style=LABEL_STYLE),
-            dcc.Dropdown(
-                id="ss-position-dropdown",
-                options=[{"label": p, "value": p} for p in POSITIONS],
-                value=POSITIONS, multi=True,
-            ),
-        ]),
-        html.Div(style={**CARD_STYLE, "flex": "1", "display": "flex", "flexDirection": "column", "justifyContent": "center"}, children=[
-            html.Label("Options:", style=LABEL_STYLE),
-            dcc.Checklist(id="ss-ignore-last-game", options=[{"label": " Ignore Last Game of Season", "value": "ignore"}], value=[]),
-        ]),
-    ]),
-    html.Div(style=CARD_STYLE, children=[dcc.Graph(id="ss-scatter")]),
-    html.Div(style=CARD_STYLE, children=[
-        html.P("Click a player's name to jump to their drill-down.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="ss-table",
-            columns=[
-                {"name": c, "id": c, "type": "numeric" if c not in ("full_name", "position", "team") else "text"} for c in [
-                    "positional_rank", "full_name", "position", "team", "games_played",
-                    "total_actual_points", "points_per_game", "points_stddev",
-                ]
-            ],
-            sort_action="native", page_size=25,
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL + [
-                {"if": {"column_id": "full_name"}, "color": ACCENT, "fontWeight": "600",
-                 "textDecoration": "underline", "cursor": "pointer"},
-            ],
-        ),
-    ]),
+        ui.table("ss-table", [
+            {"name": "Player", "id": "full_name"}, {"name": "Pos", "id": "position"}, {"name": "Team", "id": "team"},
+            *({"name": n, "id": c, "type": "numeric", "format": {"specifier": s}} for n, c, s in [
+                ("Pos rank", "positional_rank", ".0f"), ("Games", "games_played", ".0f"),
+                ("Total", "total_actual_points", ".1f"), ("PPG", "points_per_game", ".1f"),
+                ("Swing", "points_stddev", ".1f"),
+            ]),
+        ], links=True, page_size=25),
+    ),
+    ui.card(ui.graph("ss-scatter", 460), title="Who beat their projection",
+            note="Total points against projected points. Players above the line beat it. "
+                 "The three furthest above and below are named."),
 ])
 
 
 @app.callback(
     [Output("ss-scatter", "figure"), Output("ss-table", "data")],
-    [Input("ss-season-dropdown", "value"), Input("ss-position-dropdown", "value"), Input("ss-ignore-last-game", "value")],
+    [Input("ss-season-dropdown", "value"), Input("ss-position", "value"), Input("ss-ignore-last-game", "value")],
 )
-def update_season_stats(season, positions, ignore_last_game):
+def update_season_stats(season, position, ignore_last_game):
     exclude_last_game = "ignore" in (ignore_last_game or [])
     pw = player_week[player_week["season"] == season]
     dff = compute_season_stats(pw, exclude_last_game=exclude_last_game)
-    dff = dff[dff["position"].isin(positions or POSITIONS)]
+    dff = dff[dff["position"].isin(ui.positions_for(position, POSITIONS))]
     dff = dff.dropna(subset=["total_actual_points"])
 
-    fig = px.scatter(
-        dff, x="total_projected_points", y="total_actual_points", color="position",
-        hover_name="full_name", title=f"Projected vs Actual Total Points ({season})",
-        labels={"total_projected_points": "Projected", "total_actual_points": "Actual"},
-        color_discrete_sequence=px.colors.qualitative.Prism,
-    )
+    miss = dff["total_actual_points"] - dff["total_projected_points"]
+    named = set(miss.nlargest(3).index) | set(miss.nsmallest(3).index)
+    fig = go.Figure()
     if not dff.empty:
         lo = float(min(dff["total_projected_points"].min(), dff["total_actual_points"].min()))
         hi = float(max(dff["total_projected_points"].max(), dff["total_actual_points"].max()))
-        fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="y = x (on projection)",
-                                  line=dict(dash="dash", color=MUTED)))
-    fig.update_layout(**PLOTLY_LAYOUT_DEFAULTS, margin=dict(t=60, b=40, l=40, r=40))
+        fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", hoverinfo="skip",
+                                 line=dict(dash="dash", width=2, color=ui.GUIDE_COLOR)))
+    fig.add_trace(go.Scatter(
+        x=dff["total_projected_points"], y=dff["total_actual_points"], mode="markers+text",
+        text=[n if i in named else "" for i, n in dff["full_name"].items()], 
+        textposition=["top center" if m > 0 else "bottom center" for m in miss],
+        customdata=dff[["full_name", "position"]], marker=dict(color=ui.ACTUAL_COLOR, size=8, opacity=0.55),
+        hovertemplate="%{customdata[0]}, %{customdata[1]}<br>Actual %{y:.1f}<br>Projected %{x:.1f}<extra></extra>",
+    ))
+    ui.style_figure(fig, height=460, showlegend=False)
+    fig.update_xaxes(title="Projected")
+    fig.update_yaxes(title="Actual")
 
     table = dff.sort_values("total_actual_points", ascending=False).to_dict("records")
     return fig, table
@@ -937,28 +722,28 @@ def navigate_to_drilldown_from_season_stats(active_cell, virtual_data, raw_data,
     [Output("tabs", "value", allow_duplicate=True),
      Output("dd-player-dropdown", "value", allow_duplicate=True),
      Output("dd-season-dropdown", "value", allow_duplicate=True)],
-    Input("tiers-graph", "clickData"),
+    Input({"type": "tier-player", "index": ALL}, "n_clicks"),
     prevent_initial_call=True,
 )
-def navigate_to_drilldown_from_tiers(click_data):
-    if not click_data:
+def navigate_to_drilldown_from_tiers(clicks):
+    # Also fires when a new position's buttons are drawn, with nothing clicked
+    if not ctx.triggered_id or not ctx.triggered[0]["value"]:
         raise dash.exceptions.PreventUpdate
-    player_name = click_data["points"][0]["y"]
-    return _navigate_to_player(player_name)
+    return _navigate_to_player(ctx.triggered_id["index"])
 
 
 # ------------------------------------------------------------------ Live Draft
 LIVE_PLAYER_COLUMNS = [
-    {"name": "Tier", "id": "position_tier", "type": "numeric"},
-    {"name": "Pos Rank", "id": "position_rank_display"},
     {"name": "Player", "id": "full_name"},
+    {"name": "Pos", "id": "position_rank_display"},
     {"name": "Team", "id": "team"},
-    {"name": "Proj PPG", "id": "projected_points", "type": "numeric", "format": {"specifier": ".2f"}},
-    {"name": "VORP", "id": "vorp", "type": "numeric", "format": {"specifier": "+.2f"}},
-    {"name": "Avg ADP", "id": "avg_adp", "type": "numeric", "format": {"specifier": ".1f"}},
+    {"name": "ADP", "id": "avg_adp", "type": "numeric", "format": {"specifier": ".1f"}},
+    {"name": "Tier", "id": "position_tier", "type": "numeric"},
+    {"name": "Proj PPG", "id": "projected_points", "type": "numeric", "format": {"specifier": ".1f"}},
+    {"name": "VORP", "id": "vorp", "type": "numeric", "format": {"specifier": "+.1f"}},
 ]
 
-live_draft_tab = html.Div(style={"display": "flex", "flexDirection": "column", "gap": "20px"}, children=[
+live_draft_tab = html.Div(className="stack", children=[
     # Picks poll every 5s, but only WHILE the draft is actually live --
     # starts disabled (pre_draft) and gets flipped on/off by
     # check_draft_status below, which watches draft-status-interval (a much
@@ -970,77 +755,52 @@ live_draft_tab = html.Div(style={"display": "flex", "flexDirection": "column", "
     dcc.Store(id="live-picks-store"),
     dcc.Store(id="draft-meta-store"),
     dcc.Store(id="live-odds-store"),
-    html.Div(style={"display": "flex", "gap": "20px"}, children=[
-        html.Div(style={**CARD_STYLE, "flex": "2", "display": "flex", "alignItems": "center"}, children=[
-            html.Div([
-                html.Div(id="live-status", style={"color": MUTED, "fontSize": "13px"}),
-                html.Div(id="live-odds-status", style={"color": TEXT, "fontSize": "15px", "fontWeight": "600", "marginTop": "6px"}),
-            ]),
+    ui.card(
+        html.Div(id="live-odds-status", className="turn", **{"aria-live": "polite"}),
+        html.Div(id="live-status", className="state"),
+        html.Div(className="filters", style={"marginTop": "18px"}, children=[
+            ui.field("Your team", dcc.Dropdown(
+                id="live-team", options=TEAM_OPTIONS, value=MY_TEAM, placeholder="Pick your team",
+                persistence=True, persistence_type="local"), "grow"),
+            ui.position_chips("live-position", POSITIONS),
+            ui.check("live-hide-drafted", "Hide drafted players", "hide", on=True),
         ]),
-        html.Div(style={**CARD_STYLE, "flex": "1"}, children=[
-            html.Label("Your team:", htmlFor="live-team", style=LABEL_STYLE),
-            dcc.Dropdown(id="live-team", options=TEAM_OPTIONS, value=MY_TEAM, placeholder="Pick your team",
-                         persistence=True, persistence_type="local"),
+    ),
+    html.Div(className="live", children=[
+        ui.card(
+            ui.table("live-player-table", LIVE_PLAYER_COLUMNS, links=True, filter_action="native", page_size=25,
+                     sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
+                     conditional=[
+                         *[{"if": {"column_id": c, "filter_query": f"{{{c}}} {cut}"}, "color": color, "fontWeight": "600"}
+                           for c in ("lasts_next", "lasts_after")
+                           for cut, color in (("< 0.35", "var(--low)"), (">= 0.75", "var(--up)"))],
+                         {"if": {"filter_query": "{is_drafted} = 1"}, "textDecoration": "line-through", "color": "var(--soft)"},
+                     ]),
+            title="Players",
+            note="During the draft, the Lasts columns show the chance a player is still there at your next turns. "
+                 "Orange is unlikely, green is likely. 5% means 5% or less, 95% means 95% or more.",
+        ),
+        html.Div(className="side", children=[
+            ui.card(
+                ui.table("live-recent-table", [
+                    {"name": "Pick", "id": "pick_no", "type": "numeric"},
+                    {"name": "Player", "id": "full_name"},
+                    {"name": "Pos", "id": "position"},
+                    {"name": "Team", "id": "team"},
+                ], sort=False, page_size=10),
+                title="Latest picks",
+            ),
+            ui.card(
+                ui.table("live-tier-table", [
+                    {"name": "Pos", "id": "position"},
+                    {"name": "Tier", "id": "position_tier", "type": "numeric"},
+                    {"name": "PPG", "id": "ppg_range"},
+                    {"name": "Left", "id": "availability"},
+                ], page_size=250, max_height="420px"),
+                title="Left in each tier",
+                note="Players still available, out of the tier's total. Follows the position filter.",
+            ),
         ]),
-        html.Div(style={**CARD_STYLE, "flex": "1", "display": "flex", "flexDirection": "column", "justifyContent": "center"}, children=[
-            html.Label("Options:", style=LABEL_STYLE),
-            dcc.Checklist(id="live-hide-drafted", options=[{"label": " Hide Drafted Players", "value": "hide"}], value=[]),
-        ]),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.H3("Available Players", style={"margin": "0 0 4px 0", "color": TEXT, "fontSize": "16px"}),
-        html.P("Drafted players are struck through (or hidden entirely via the checkbox above). Click a name to jump to their drill-down. "
-               "The Lasts columns show the chance a player is still there at your next turns: orange is unlikely, green is likely. "
-               "5% means 5% or less, 95% means 95% or more.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="live-player-table",
-            columns=LIVE_PLAYER_COLUMNS,
-            sort_action="native", filter_action="native", page_size=25,
-            sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER, style_filter=TABLE_STYLE_FILTER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL + [
-                {"if": {"column_id": "full_name"}, "color": ACCENT, "fontWeight": "600",
-                 "textDecoration": "underline", "cursor": "pointer"},
-                *[{"if": {"column_id": c, "filter_query": f"{{{c}}} {cut}"}, "color": color, "fontWeight": "600"}
-                  for c in ("lasts_next", "lasts_after") for cut, color in (("< 0.35", "#f59a62"), (">= 0.75", "#4ccf8c"))],
-                {"if": {"filter_query": "{is_drafted} = 1"}, "textDecoration": "line-through", "color": MUTED, "opacity": "0.55"},
-            ],
-        ),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.H3("Available by Tier", style={"margin": "0 0 4px 0", "color": TEXT, "fontSize": "16px"}),
-        html.P("Available / total players in that tier. Filter the Pos column to focus on one position.",
-               style={"color": MUTED, "fontSize": "12px", "margin": "0 0 12px 0"}),
-        dash_table.DataTable(
-            id="live-tier-table",
-            columns=[
-                {"name": "Pos", "id": "position"},
-                {"name": "Tier", "id": "position_tier", "type": "numeric"},
-                {"name": "PPG Range", "id": "ppg_range"},
-                {"name": "Available", "id": "availability"},
-            ],
-            sort_action="native", filter_action="native", page_size=50,
-            sort_by=[{"column_id": "position", "direction": "asc"}, {"column_id": "position_tier", "direction": "asc"}],
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER, style_filter=TABLE_STYLE_FILTER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL,
-        ),
-    ]),
-    html.Div(style=CARD_STYLE, children=[
-        html.H3("Recently Drafted", style={"margin": "0 0 12px 0", "color": TEXT, "fontSize": "16px"}),
-        dash_table.DataTable(
-            id="live-recent-table",
-            columns=[
-                {"name": "Pick", "id": "pick_no", "type": "numeric"},
-                {"name": "Round", "id": "round", "type": "numeric"},
-                {"name": "Player", "id": "full_name"},
-                {"name": "Pos", "id": "position"},
-                {"name": "Team", "id": "team"},
-            ],
-            sort_action="native", page_size=10,
-            style_cell=TABLE_STYLE_CELL, style_header=TABLE_STYLE_HEADER,
-            style_data_conditional=TABLE_STYLE_DATA_CONDITIONAL,
-        ),
     ]),
 ])
 
@@ -1142,9 +902,10 @@ def update_draft_odds(picks, team, draft_meta, shown):
      Output("live-recent-table", "data"),
      Output("live-status", "children")],
     [Input("live-picks-store", "data"), Input("live-hide-drafted", "value"), Input("draft-meta-store", "data"),
-     Input("live-odds-store", "data")],
+     Input("live-odds-store", "data"), Input("live-position", "value")],
 )
-def update_live_draft(picks, hide_drafted, draft_meta, odds):
+def update_live_draft(picks, hide_drafted, draft_meta, odds, position=ui.ALL):
+    shown = ui.positions_for(position, POSITIONS)
     picks = picks or []
     drafted_ids = {str(p["player_id"]) for p in picks if p.get("player_id")}
 
@@ -1156,8 +917,10 @@ def update_live_draft(picks, hide_drafted, draft_meta, odds):
     )
     tier_df = TIER_SUMMARY.merge(avail_counts, on=["position", "position_tier"], how="left")
     tier_df["available"] = tier_df["available"].fillna(tier_df["tier_total"]).astype(int)
-    tier_df["ppg_range"] = tier_df["tier_min_ppg"].round(1).astype(str) + "–" + tier_df["tier_max_ppg"].round(1).astype(str)
-    tier_df["availability"] = tier_df["available"].astype(str) + "/" + tier_df["tier_total"].astype(str)
+    tier_df["ppg_range"] = tier_df["tier_min_ppg"].round(1).astype(str) + " to " + tier_df["tier_max_ppg"].round(1).astype(str)
+    tier_df["availability"] = tier_df["available"].astype(str) + " of " + tier_df["tier_total"].astype(str)
+    tier_df = tier_df[tier_df["position"].isin(shown)]
+    tier_df = tier_df.sort_values("position", key=lambda s: s.map(POSITIONS.index), kind="stable")
     tier_data = tier_df[["position", "position_tier", "ppg_range", "availability"]].to_dict("records")
 
     pdf = draft_board.copy()
@@ -1171,8 +934,10 @@ def update_live_draft(picks, hide_drafted, draft_meta, odds):
         if chance:
             # blank for drafted players and for anyone outside the ADP list
             pdf[col] = [None if gone else chance.get(k) for k, gone in zip(keys, is_drafted_mask)]
-            columns.append({"name": f"Lasts to #{odds['turns'][i]}", "id": col, "type": "numeric",
+            # next to ADP, so they are on screen on a phone too
+            columns.insert(4 + len(columns) - len(LIVE_PLAYER_COLUMNS), {"name": f"Lasts to #{odds['turns'][i]}", "id": col, "type": "numeric",
                             "format": {"specifier": ".0%"}})
+    pdf = pdf[pdf["position"].isin(shown)]
     if "hide" in (hide_drafted or []):
         pdf = pdf[pdf["is_drafted"] == 0]
     pdf = pdf.sort_values(["avg_adp", "position_rank"], na_position="last")
@@ -1180,7 +945,7 @@ def update_live_draft(picks, hide_drafted, draft_meta, odds):
 
     name_lookup = draft_board.set_index(draft_board["player_id"].astype(str))[["full_name", "position", "team"]].to_dict("index")
     recent_rows = []
-    for p in sorted(picks, key=lambda p: -(p.get("pick_no") or 0))[:10]:
+    for p in ui.picks_so_far(picks)[:10]:
         pid = str(p.get("player_id"))
         info = name_lookup.get(pid)
         meta = p.get("metadata") or {}
@@ -1195,15 +960,15 @@ def update_live_draft(picks, hide_drafted, draft_meta, odds):
     draft_meta = draft_meta or {}
     meta_status = draft_meta.get("status")
     if not DRAFT_ID:
-        status = "No draft found for this league/season -- live picks unavailable."
+        status = "No draft found for this league and season."
     elif meta_status == "pre_draft":
-        status = f"Draft not started yet -- scheduled for {_format_start_time(draft_meta.get('start_time'))}. Checking every 60s."
+        status = f"The draft has not started. It is scheduled for {_format_start_time(draft_meta.get('start_time'))}."
     elif _draft_refresh_state["in_progress"]:
-        status = "Draft is live! Refreshing draft-day data (injuries, ADP, projections) before showing picks..."
+        status = "The draft is live. Updating injuries, ADP and projections, which takes a minute or two."
     elif meta_status == "complete":
-        status = f"Draft complete -- {len(picks)} total picks. No longer polling."
+        status = f"The draft is over. {len(picks)} picks were made." if picks else "The draft is over."
     else:
-        status = f"{len(picks)} picks made so far. Polling every 5s."
+        status = f"{len(ui.picks_so_far(picks))} picks made. Updates every 5 seconds."
     return tier_data, player_data, columns, recent_rows, status
 
 
@@ -1224,31 +989,25 @@ def navigate_to_drilldown_from_live_draft(active_cell, virtual_data, raw_data):
 
 
 # --------------------------------------------------------------------- Layout
-app.layout = html.Div(
-    style={"fontFamily": "'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif", "backgroundColor": BG,
-           "padding": "30px", "minHeight": "100vh", "color": TEXT},
-    children=[
-        html.Div(style={"background": f"linear-gradient(135deg, {CARD_BG_ALT} 0%, {BG} 100%)",
-                         "padding": "24px 30px", "borderRadius": "12px",
-                         "border": f"1px solid {BORDER}", "marginBottom": "24px"}, children=[
-            html.H1("Fantasy Football Draft Helper", style={"margin": "0 0 8px 0", "color": TEXT,
-                                                              "fontSize": "28px", "fontWeight": "700"}),
-            html.P(f"Sleeper league scoring applied to real NFL stats/projections, 2018-{CURRENT_SEASON}.",
-                   style={"margin": "0", "color": ACCENT, "fontSize": "14px", "fontWeight": "600"}),
-        ]),
-        dcc.Tabs(id="tabs", value="draft-board", style={"borderBottom": f"1px solid {BORDER}"}, children=[
-            dcc.Tab(label="Draft Board", value="draft-board", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                    children=[html.Div(style={"marginTop": "20px"}, children=[draft_board_tab])]),
-            dcc.Tab(label="Draft Tiers", value="draft-tiers", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                    children=[html.Div(style={"marginTop": "20px"}, children=[draft_tiers_tab])]),
-            dcc.Tab(label="Player Drill-Down", value="drilldown", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                    children=[html.Div(style={"marginTop": "20px"}, children=[drilldown_tab])]),
-            dcc.Tab(label="Season Stats", value="season-stats", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                    children=[html.Div(style={"marginTop": "20px"}, children=[season_stats_tab])]),
-            dcc.Tab(label="Live Draft", value="live-draft", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                    children=[html.Div(style={"marginTop": "20px"}, children=[live_draft_tab])]),
-        ]),
-    ],
+TABS = [
+    ("Board", "draft-board", draft_board_tab), ("Tiers", "draft-tiers", draft_tiers_tab),
+    ("Player", "drilldown", drilldown_tab), ("Season stats", "season-stats", season_stats_tab),
+    ("Live draft", "live-draft", live_draft_tab),
+]
+app.layout = html.Main(className="wrap", children=[
+    html.H1("Draft helper"),
+    dcc.Store(id="scrolled"),
+    # mobile_breakpoint=0 keeps the tabs in one scrolling row on a phone instead of stacking them
+    dcc.Tabs(id="tabs", value="draft-board", mobile_breakpoint=0, children=[
+        dcc.Tab(label=label, value=value, className="tab", selected_className="on", children=content)
+        for label, value, content in TABS
+    ]),
+])
+
+# A name clicked far down a table opens the Player tab, which should start at its top
+app.clientside_callback(
+    "function(){window.scrollTo(0,0);return window.dash_clientside.no_update}",
+    Output("scrolled", "data"), Input("tabs", "value"), prevent_initial_call=True,
 )
 
 if __name__ == "__main__":

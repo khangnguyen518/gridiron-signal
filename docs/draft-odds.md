@@ -29,7 +29,7 @@ It works once Sleeper has the draft order. Use it to plan, and `draft-odds` for 
 you: they use different models (decision 0026).
 
 ## On the draft board
-The Live Draft tab of the draft board (`draft/README.md`) shows the same chances while a draft runs. Pick
+The Live draft tab of the draft board (`draft/README.md`) shows the same chances while a draft runs. Pick
 your team once; the browser remembers it, or set `SLEEPER_USERNAME` in `.env`. The odds refresh within
 seconds of each pick.
 

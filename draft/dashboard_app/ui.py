@@ -1,0 +1,208 @@
+"""How the draft board looks: controls, tables, tiers and chart styling. No data access, so it can be
+tested without BigQuery. Colors live in assets/board.css and follow the system's light or dark setting."""
+
+from dash import dash_table, dcc, html
+
+POSITION_ORDER = ["QB", "RB", "WR", "TE", "K", "DEF"]
+FLEX = ["RB", "WR", "TE"]
+ALL = "All"
+
+# Both pass 3:1 on the light and dark cards. Projected is also dashed, so color never carries it alone.
+ACTUAL_COLOR = "#1f9d63"
+PROJECTED_COLOR = "#d9742f"
+GUIDE_COLOR = "#8a9098"
+
+
+def order_positions(found):
+    return sorted(found, key=lambda p: (POSITION_ORDER.index(p) if p in POSITION_ORDER else 99, p))
+
+
+def positions_for(choice, positions):
+    """The positions one chip stands for."""
+    if choice == "Flex":
+        return [p for p in positions if p in FLEX]
+    return [choice] if choice in positions else list(positions)
+
+
+def _number(name, col, spec):
+    return {"name": name, "id": col, "type": "numeric", "format": {"specifier": spec}}
+
+
+def board_columns(last_season):
+    """Every Draft Board column, by the view that shows it. The identity columns are in all of them."""
+    identity = [
+        {"name": "Player", "id": "full_name"},
+        {"name": "Pos", "id": "position_rank_display"},
+        {"name": "Team", "id": "team"},
+        _number("ADP", "avg_adp", ".1f"),
+    ]
+    injury, bye = {"name": "Injury", "id": "injury_status"}, _number("Bye", "bye_week", ".0f")
+    views = {
+        "Value": [
+            _number("Tier", "position_tier", ".0f"),
+            _number("Proj PPG", "projected_points", ".1f"),
+            _number("VORP", "vorp", "+.1f"),
+            _number("Expert rank", "avg_rank", ".1f"),
+            _number("Landmine", "landmine_score", "+.1f"),
+            injury,
+            bye,
+        ],
+        "Role": [
+            _number("Depth chart", "depth_chart_order", ".0f"),
+            _number("Snap share", "trailing_snap_share_avg", ".0%"),
+            {"name": "Handcuff for", "id": "handcuff_for"},
+            _number("Pass block", "oline_avg_pass_block", ".1f"),
+            _number("Run block", "oline_avg_run_block", ".1f"),
+        ],
+        "Risk and schedule": [
+            injury,
+            _number("Injury rate", "injury_rate", ".0%"),
+            bye,
+            _number("Schedule rank", "season_sos_rank", ".0f"),
+        ],
+        f"{last_season} season": [
+            _number("PPG", "last_season_points_per_game", ".1f"),
+            _number("Total", "last_season_total_points", ".1f"),
+            _number("Swing", "last_season_points_stddev", ".1f"),
+            _number("Vs projection", "last_season_avg_pts_vs_projected", "+.1f"),
+        ],
+    }
+    everything = []
+    for cols in views.values():
+        everything += [c for c in cols if c not in everything]
+    return {name: identity + cols for name, cols in {**views, "Everything": everything}.items()}
+
+
+GLOSSARY = [
+    ("Pos", "Rank within the position by projected points."),
+    ("Tier", "Players at one position with similar projections. A new tier starts after a clear drop."),
+    ("VORP", "Projected points a game above the best player at that position who would not start in this league. "
+             "Use it to compare positions."),
+    ("Landmine", "Expert rank minus ADP. Plus means drafters take him earlier than experts would."),
+    ("Snap share", "Average share of the team's snaps over his last four games."),
+    ("Handcuff for", "The starter this running back would replace."),
+    ("Pass and run block", "Madden ratings of his team's likely starting line."),
+    ("Injury rate", "Share of team games missed over the last three seasons."),
+    ("Schedule rank", "Within the position. 1 is the hardest schedule."),
+    ("Swing", "Standard deviation of weekly points. Higher is less steady."),
+]  # fmt: skip
+
+
+def glossary():
+    return html.Details(
+        [html.Summary("What the columns mean"),
+         html.Dl([html.Div([html.Dt(t), html.Dd(d)]) for t, d in GLOSSARY])],
+        className="words",
+    )  # fmt: skip
+
+
+def field(label, control, className=""):
+    attrs = {"htmlFor": control.id} if isinstance(control, dcc.Dropdown) else {}
+    name = html.Label(label, **attrs) if attrs else html.Div(label, className="label")
+    return html.Div([name, control], className=f"field {className}")
+
+
+def chips(id, options, value):
+    return dcc.RadioItems(id=id, options=options, value=value, className="chips", inline=True)
+
+
+def position_chips(id, positions):
+    return field("Position", chips(id, [ALL, *positions, "Flex"], ALL))
+
+
+def check(id, label, value, on=False):
+    return html.Div(
+        dcc.Checklist(id=id, options=[{"label": label, "value": value}], value=[value] if on else [], className="check"),
+        className="field",
+    )
+
+
+def card(*children, title=None, note=None, **kw):
+    head = ([html.H2(title)] if title else []) + ([html.P(note, className="soft small")] if note else [])
+    return html.Section([*head, *children], className="card", **kw)
+
+
+_CELL = {
+    "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", "fontSize": "14px", "padding": "10px 12px", "backgroundColor": "var(--card)",
+    "color": "var(--ink)", "border": "none", "borderBottom": "1px solid var(--line)", "textAlign": "right",
+    "height": "44px", "whiteSpace": "nowrap",
+}  # fmt: skip
+_HEADER = {"fontWeight": "500", "color": "var(--soft)", "fontSize": "14px", "justifyContent": "flex-end"}
+_SELECTED = {
+    "if": {"state": "active"}, "backgroundColor": "var(--uptint)", "border": "none",
+    "borderBottom": "1px solid var(--line)",
+}  # fmt: skip
+
+
+def table(id, columns, *, links=False, sort=True, conditional=(), max_height="75vh", **kw):
+    """A table with text on the left, numbers on the right, and a header that stays in view."""
+    text = ["full_name", *(c["id"] for c in columns if c.get("type") != "numeric")]
+    text += ["handcuff_for", "injury_status"]
+    left = [{"if": {"column_id": c}, "textAlign": "left"} for c in dict.fromkeys(text)]
+    name = [{"if": {"column_id": "full_name"}, "fontWeight": "600", "cursor": "pointer" if links else "default"}]
+    if "filter_action" in kw:
+        kw.setdefault("filter_options", {"case": "insensitive", "placeholder_text": "Filter"})
+    return html.Div(
+        dash_table.DataTable(
+            id=id, columns=columns, sort_action="native" if sort else "none",
+            style_table={"overflowX": "auto", "overflowY": "auto", "maxHeight": max_height},
+            style_cell=_CELL, style_header=_HEADER, style_as_list_view=True,
+            style_filter={"backgroundColor": "var(--card)", "color": "var(--ink)"},
+            style_cell_conditional=left,
+            style_header_conditional=[{**c, "justifyContent": "flex-start"} for c in left],
+            style_data_conditional=[*name, _SELECTED, *conditional], **kw,
+        ),
+        className="table links" if links else "table",
+    )  # fmt: skip
+
+
+def tier_list(players):
+    """One row per tier, best first. Bars start at zero and share one scale."""
+    top = players["projected_points"].max()
+    rows = []
+    for tier, group in players.groupby("position_tier", sort=True):
+        lo, hi = group["projected_points"].min(), group["projected_points"].max()
+        span = f"{hi:.1f}" if f"{lo:.1f}" == f"{hi:.1f}" else f"{lo:.1f} to {hi:.1f}"
+        buttons = [
+            html.Button(
+                [html.Span(p.full_name), html.Span(f"{p.projected_points:.1f}")],
+                id={"type": "tier-player", "index": p.full_name}, className="tp", title=p.full_name,
+                style={"--v": round(max(p.projected_points, 0) / top, 3) if top > 0 else 0},
+            )
+            for p in group.sort_values("position_rank").itertuples()
+        ]  # fmt: skip
+        head = html.Div([html.H3(f"Tier {int(tier)}"), html.P(f"{span} a game", className="soft small")])
+        rows.append(html.Div([head, html.Div(buttons, className="tier-players")], className="tier"))
+    return rows
+
+
+def picks_so_far(picks):
+    """Picks already made, newest first. Sleeper lists keepers from the start, at the later round they
+    cost, so those wait until the draft reaches them."""
+    last = max((p.get("pick_no") or 0 for p in picks if not p.get("is_keeper")), default=0)
+    made = [p for p in picks if (p.get("pick_no") or 0) <= last]
+    return sorted(made, key=lambda p: -(p.get("pick_no") or 0))
+
+
+def stats(items):
+    return html.Dl([html.Div([html.Dt(k), html.Dd(v)]) for k, v in items], className="stats")
+
+
+def style_figure(fig, height=320, **layout):
+    """Transparent, no toolbar gestures. Text and grid colors come from board.css."""
+    fig.update_layout(
+        template="none", height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font={"family": "Inter, -apple-system, Segoe UI, sans-serif", "size": 13},
+        margin={"t": 36, "b": 44, "l": 44, "r": 12},
+        legend={"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom"},
+        hoverlabel={"bgcolor": "#23262a", "bordercolor": "#23262a", "font": {"color": "#f3f4f5"}},
+        **layout,
+    )  # fmt: skip
+    fig.update_xaxes(fixedrange=True, showgrid=False)
+    fig.update_yaxes(fixedrange=True, gridwidth=1)
+    return fig
+
+
+def graph(id, height=320):
+    # The height must match style_figure's: a responsive chart shrinks to nothing without it
+    return dcc.Graph(id=id, config={"displayModeBar": False, "responsive": True}, style={"height": f"{height}px"})

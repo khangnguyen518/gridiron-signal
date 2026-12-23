@@ -162,16 +162,18 @@ threshold either never tripped or was dominated by the long flat tail.
 ## Dashboard (`dashboard_app/app.py`)
 
 Single-file Dash app, loads all 4 marts into pandas at import time (no
-per-request BigQuery calls). Dark theme via a custom `app.index_string`
-`<style>` block -- Dash 4.x rewrote `dcc.Dropdown` internals entirely
-(`dash-dropdown-*` classes, not the old react-select `.Select-*` names),
-which is why earlier styling attempts silently failed.
+per-request BigQuery calls). `ui.py` holds the controls, tables, tiers and chart
+styling and reads no data, so `tests/test_draft_ui.py` covers it without BigQuery.
+Colors are CSS variables in `assets/board.css`, shared with the simulator and
+scouting pages, and follow the system's light or dark setting. Plotly cannot
+read CSS variables, so the stylesheet also recolors chart text and grid lines.
 
-**Tabs**: Draft Board (main cheat sheet, `fixed_columns` pins Tier/Rank/
-Player while ~25 stat columns scroll), Draft Tiers (bar chart, click a bar
-to drill down), Player Drill-Down (per-game chart + season-by-season
-trend), Season Stats (sortable season table + projected-vs-actual
-scatter).
+**Tabs**: Board (cheat sheet; Player stays pinned, and the Columns buttons
+switch between Value, Role, Risk and schedule, last season, or everything),
+Tiers (players grouped by tier, click one to open the Player tab), Player
+(headline numbers, points by week, season trend), Season stats (sortable
+table and projected-vs-actual scatter), Live draft (your turn, players left,
+latest picks, players left in each tier).
 
 **"Ignore Last Game" toggle** -- a real design wrinkle: `fct_draft_board`'s
 `last_season_*`/`projected_points_*`/`trailing_snap_share_*` columns are

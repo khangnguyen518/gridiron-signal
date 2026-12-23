@@ -1,0 +1,114 @@
+/* Same tokens as the simulator and scouting pages. Follows the system's light or dark setting. */
+html:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#0b0c0e);--card:light-dark(#fff,#16181b);--fill:light-dark(#f0f1f3,#23262a);
+--ink:light-dark(#111315,#f3f4f5);--soft:light-dark(#5c6167,#a2a8af);--line:light-dark(#ebecef,#26292e);
+--edge:light-dark(#8b9097,#6d737b);
+--up:light-dark(#0b7a48,#4ccf8c);--uptint:light-dark(#e9f6ef,#12291e);--low:light-dark(#a8480f,#f59a62);
+--shadow:light-dark(0 1px 2px #1113150a,0 0 0 1px #ffffff0a);
+/* Dash's own controls */
+--Dash-Fill-Interactive-Strong:var(--up);--Dash-Fill-Interactive-Weak:var(--uptint);--Dash-Fill-Inverse-Strong:var(--card);--Dash-Fill-Inverse-strong:transparent;
+--Dash-Fill-Disabled:var(--line);--Dash-Text-Strong:var(--ink);--Dash-Text-Weak:var(--soft);--Dash-Text-Primary:var(--ink);--Dash-Text-Disabled:var(--soft);
+--Dash-Stroke-Strong:var(--edge);--Dash-Stroke-Weak:var(--line)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.011em}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.15;font-weight:650;letter-spacing:-.03em}
+h2{font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+h3{font-size:16px;font-weight:600}
+:focus-visible{outline:2px solid var(--up);outline-offset:2px}
+.wrap{max-width:1320px;margin:auto;padding:28px max(16px,3vw) 48px}
+.soft{color:var(--soft)}.small{font-size:14px}
+.stack{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:var(--shadow);min-width:0}
+.card>h2+p{margin-top:4px;max-width:46em}
+
+/* Tabs */
+#tabs-parent,.wrap .tab-parent{margin-top:18px}
+.wrap .tab-container{display:flex;flex-direction:row;gap:4px;overflow-x:auto;padding:4px 0;margin-bottom:16px;scrollbar-width:none}
+.wrap .tab-container .tab,.wrap .tab-container .tab.on{border:0!important}
+.wrap .tab-container .tab{flex:none;width:auto;background:transparent;border:0;border-radius:12px;padding:10px 16px;font-size:16px;line-height:24px;font-weight:500;color:var(--soft);cursor:pointer;text-align:left}
+.wrap .tab-container .tab:hover{color:var(--ink);background:var(--fill)}
+.wrap .tab-container .tab.on{color:var(--ink);background:var(--card);box-shadow:var(--shadow);font-weight:600}
+
+/* Filters: one row, no boxes of their own */
+.filters{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end}
+.filters .field{min-width:0}
+.filters .grow{flex:0 1 300px}
+.field>label,.field>.label{display:block;font-size:14px;font-weight:500;color:var(--soft);margin-bottom:6px}
+.wrap .dash-dropdown{min-height:44px;border-radius:12px;font-size:16px}
+.dash-dropdown-content{font-size:16px}
+.wrap .chips{display:flex;flex-wrap:wrap;gap:6px;background:none}
+.wrap .chips .dash-options-list-option{position:relative;margin:0;padding:9px 14px;min-height:44px;align-items:center;border-radius:12px;background:var(--fill);color:var(--ink);font-weight:500;box-shadow:none}
+.wrap .chips .dash-options-list-option:has(input:checked){background:var(--ink);color:var(--bg)}
+.wrap .chips .dash-options-list-option:has(input:focus-visible){outline:2px solid var(--up);outline-offset:2px}
+.wrap .chips .dash-options-list-option-wrapper{position:absolute;opacity:0;width:1px;overflow:hidden}
+.wrap .check .dash-options-list-option{min-height:44px;padding:0;align-items:center;gap:8px;background:none}
+.wrap .check input{width:18px;height:18px;margin:0}
+
+/* Tables */
+.wrap .table{margin-top:14px}
+.dash-table-container{--accent:var(--up);--border:var(--line);--hover:var(--fill);--text-color:var(--ink);--selected-background:var(--uptint);--faded-text:var(--soft);--faded-text-header:var(--soft);--muted:var(--soft);--background-color-ellipses:var(--card);--faded-dropdown:var(--fill)}
+.wrap .dash-spreadsheet-container .dash-spreadsheet-inner table{border-collapse:separate!important;border-spacing:0!important}
+.wrap .dash-spreadsheet-inner :is(th,td){background-clip:border-box!important}
+.wrap .dash-spreadsheet-inner th{position:sticky;top:0;z-index:2}
+.wrap .dash-spreadsheet-inner th[data-dash-column=full_name]{left:0;z-index:3}
+.wrap .dash-spreadsheet-inner td[data-dash-column=full_name]{position:sticky;left:0;z-index:1}
+.wrap .dash-spreadsheet-inner :is(th,td)[data-dash-column=full_name]:first-child{box-shadow:-4px 0 0 var(--card)}
+.wrap .dash-spreadsheet-inner tr th.dash-filter{position:sticky!important;top:44px;z-index:2;background-color:var(--card)!important}
+.wrap .dash-spreadsheet-inner tr th.dash-filter[data-dash-column=full_name]{left:0;z-index:3}
+.wrap .dash-spreadsheet-inner th>div{display:flex;flex-direction:row;align-items:center;gap:4px;justify-content:inherit}
+.wrap .dash-spreadsheet-inner .column-header--sort{color:var(--edge)}
+.wrap .dash-spreadsheet-inner tr:hover td{background-color:var(--fill)!important}
+.wrap .links td[data-dash-column=full_name]:hover .dash-cell-value{text-decoration:underline;text-underline-offset:3px}
+.wrap .dash-spreadsheet-inner input:not([type=radio]):not([type=checkbox]){color:var(--ink)!important;font:inherit!important;font-size:14px!important}
+.wrap .dash-filter input::placeholder{color:var(--soft)!important;opacity:1}
+.previous-next-container{color:var(--soft);font-size:14px}
+.wrap .previous-next-container button{min-width:44px;min-height:44px;color:var(--ink)}
+.previous-next-container input{font:inherit!important;color:var(--ink)!important}
+details.words{margin-top:14px;font-size:14px}
+details.words summary{cursor:pointer;color:var(--soft);padding:10px 0;width:fit-content}
+details.words dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px 28px;padding-top:4px}
+details.words dt{font-weight:600}details.words dd{color:var(--soft)}
+
+.wrap .previous-next-container button{background:var(--fill)!important;border-radius:12px;margin-left:6px}
+.wrap .previous-next-container button:disabled{opacity:.45}
+.wrap .previous-next-container button:not(:disabled):hover{color:var(--up)}
+.wrap .previous-next-container .current-page-container input{background:transparent!important}
+.wrap .dash-filter--case{display:none!important}
+.wrap .dash-spreadsheet-inner .dash-filter input{padding:0!important}
+.wrap .dash-spreadsheet-inner .column-actions .column-header--sort{margin:0}
+
+/* Tiers */
+.tier{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 24px;padding:18px 0;border-top:1px solid var(--line)}
+.tier:first-child{border-top:0;padding-top:4px}
+.tier-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:4px 20px}
+.tp{position:relative;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:8px 8px 13px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.tp:hover{background:var(--fill)}
+.tp::before,.tp::after{content:"";position:absolute;left:8px;bottom:6px;height:3px;border-radius:2px;width:calc(100% - 16px);background:var(--line)}
+.tp::after{width:calc(var(--v)*(100% - 16px));background:var(--up)}
+.tp span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp span:last-child{font-weight:600}
+
+/* Player */
+.stats{display:flex;flex-wrap:wrap;gap:16px 40px;margin-top:18px}
+.stats dt{font-size:14px;color:var(--soft)}
+.stats dd{font-size:26px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:20px}
+
+/* Live draft */
+.live{display:grid;gap:20px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.side{display:grid;gap:20px;align-content:start;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){.live{grid-template-columns:minmax(0,1fr) 380px}}
+.turn{font-size:clamp(22px,3vw,28px);line-height:1.25;font-weight:650;letter-spacing:-.025em}
+.turn:empty{display:none}
+.state{color:var(--soft);margin-top:4px}
+.turn:empty+.state{color:var(--ink);font-size:20px;font-weight:600;margin:0}
+
+/* Charts: text and grid follow the theme, which Plotly cannot do by itself */
+.js-plotly-plot .cartesianlayer text,.js-plotly-plot .infolayer text{fill:var(--soft)!important}
+.js-plotly-plot .gridlayer path{stroke:var(--line)!important}
+.js-plotly-plot .zerolinelayer path{stroke:var(--edge)!important}
+@media(max-width:640px){.card{padding:18px 16px;border-radius:16px}.tier{grid-template-columns:1fr}.wrap .dash-spreadsheet-inner td[data-dash-column=full_name]{max-width:150px!important}}
+.wrap .dash-spreadsheet-inner .dash-filter>div{width:100%}
+.wrap .dash-spreadsheet-inner .dash-filter input{text-align:inherit!important}
+.wrap .dash-table-container .previous-next-container .page-number input,.wrap .dash-table-container .previous-next-container .page-number input::placeholder,.wrap .dash-table-container .previous-next-container .last-page{color:var(--ink)!important;opacity:1}

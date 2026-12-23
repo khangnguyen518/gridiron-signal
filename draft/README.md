@@ -29,8 +29,8 @@ findings), see [ARCHITECTURE.md](ARCHITECTURE.md).
 - dbt marts: per-game (`fct_player_week`), per-season (`fct_player_season`),
   defense-vs-position matchup difficulty (`fct_defense_vs_position`), and a
   draft board with gap-based auto-tiering (`fct_draft_board`).
-- Dash app with 4 tabs: Draft Board, Draft Tiers, Player Drill-Down, Season
-  Stats.
+- Dash app with 5 tabs: Board, Tiers, Player, Season stats, Live draft. Follows
+  your system's light or dark setting.
 - An offline, non-production modeling script (`modeling/`) that backtests
   whether a regression model can beat Sleeper's own projections -- see
   ARCHITECTURE.md for the (currently negative) results.
@@ -105,7 +105,7 @@ Runs on **port 8051** (not 8050 -- avoids clashing with any `portfolio`
 generated dashboard app you might have running). Open
 http://127.0.0.1:8051/.
 
-During a draft, the Live Draft tab also shows the chance each player lasts to
+During a draft, the Live draft tab also shows the chance each player lasts to
 your next two turns. See [docs/draft-odds.md](../docs/draft-odds.md), which
 also lists what to update before a new season's draft.
 
