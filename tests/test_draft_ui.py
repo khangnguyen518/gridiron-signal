@@ -96,7 +96,16 @@ def test_player_card_shows_the_season_and_skips_missed_weeks():
     week_chart, season_chart = card.split("<svg")[1:]
     assert week_chart.count("<rect") == 3 and week_chart.count("<polyline") == 3
     assert 'height="-' not in week_chart
-    assert season_chart.count("<rect") == 2
+    assert season_chart.count("<rect") == 2 and season_chart.count("act off") == 1
+    assert "data-season='2026' data-seasons='2025,2026'" in card
+
+
+def test_season_chart_always_includes_the_shown_season():
+    seasons = pd.DataFrame({"season": range(2018, 2027), "points_per_game": 10.0})
+    years = lambda season: [y for y in range(2018, 2027) if f">{y}<" in ui._season_chart(seasons, season)]
+    assert years(2026) == years(2022) == [2022, 2023, 2024, 2025, 2026]
+    assert years(2020) == [2020, 2021, 2022, 2023, 2024]
+    assert years(2018)[0] == 2018
 
 
 def test_player_card_without_games():

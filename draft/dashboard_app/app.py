@@ -1013,6 +1013,8 @@ def player_card():
         season = int(seasons["season"].max()) if len(seasons) else CURRENT_SEASON
     weeks = rows[(rows["season"] == season) & (rows["player_id"] == latest["player_id"])]
     team = latest["team"] if pd.notna(latest["team"]) else ""
+    if team and season < latest["season"]:
+        team = f"now {team}"  # fct_player_week holds today's team for every season
     return ui.player_card(name, latest["position"], team, season, weeks, seasons)
 
 

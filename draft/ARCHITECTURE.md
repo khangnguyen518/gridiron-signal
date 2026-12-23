@@ -192,7 +192,8 @@ latest picks, players left in each tier).
 the season's key numbers, points by week and points a game by season.
 `assets/hover.js` fetches it from the app's `/player-card` route and `ui.player_card`
 draws it. It shows the last season the player played, or the chosen season on
-Season stats, and always counts every week. Touch screens have no hover, so
+Season stats, and always counts every week. The left and right arrow keys step
+through the seasons he played. Touch screens have no hover, so
 tapping a name opens the Player tab as before.
 
 **"Ignore Last Game" toggle** -- a real design wrinkle: `fct_draft_board`'s

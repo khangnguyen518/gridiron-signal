@@ -236,7 +236,7 @@ def _week_chart(weeks, width=300, height=72):
     last = max(int(weeks["week"].max()), 17)
     top = max(weeks[["actual_points", "projected_points"]].max().max(), 1)
     step = width / last
-    y = lambda v: height - max(v, 0) / top * (height - 4)  # noqa: E731
+    y = lambda v: height - max(v, 0) / top * (height - 4)
     bars, runs, before = [], [], None
     for w in weeks.sort_values("week").itertuples():
         x = (w.week - 1) * step
@@ -254,23 +254,30 @@ def _week_chart(weeks, width=300, height=72):
             f'<line class="base" x1="0" x2="{width}" y1="{height}" y2="{height}"/>{"".join(bars + lines + ticks)}</svg>')
 
 
-def _season_chart(seasons, width=300, height=44):
+def _season_chart(seasons, season, width=300, height=44):
+    """Up to five seasons, the latest ones unless `season` is older. The others are faded."""
+    older = int((seasons["season"] < season).sum())
+    start = min(older, max(len(seasons) - 5, 0))
+    seasons = seasons.iloc[start : start + 5]
     top = max(seasons["points_per_game"].max(), 1)
     step = width / 5
     out = []
     for i, s in enumerate(seasons.itertuples()):
         h = max(s.points_per_game, 0) / top * height
         mid = i * step + step / 2
-        out.append(f'<rect class="act" x="{mid - 14:.1f}" y="{16 + height - h:.1f}" width="28" height="{h:.1f}" rx="3"/>'
+        on = "" if s.season == season else " off"
+        out.append(f'<rect class="act{on}" x="{mid - 14:.1f}" y="{16 + height - h:.1f}" width="28" height="{h:.1f}" rx="3"/>'
                    f'<text class="val" x="{mid:.1f}" y="{11 + height - h:.1f}">{s.points_per_game:.1f}</text>'
-                   f'<text x="{mid:.1f}" y="{height + 31}">{int(s.season)}</text>')
+                   f'<text class="yr{on}" x="{mid:.1f}" y="{height + 31}">{int(s.season)}</text>')
     return f'<svg viewBox="0 0 {width} {height + 35}" aria-hidden="true">{"".join(out)}</svg>'
 
 
 def player_card(name, position, team, season, weeks, seasons):
     """The card shown when hovering a player's name, as HTML. `weeks` is his season by week, `seasons` his
-    stats for each season he played, oldest first."""
-    out = [f"<h3>{escape(name)}</h3><p class='soft small'>{escape(', '.join(x for x in (position, team) if x))}</p>"]
+    stats for each season he played, oldest first. hover.js reads the seasons to step through them."""
+    years = sorted({int(season), *(int(y) for y in seasons["season"])})
+    out = [f"<div data-season='{season}' data-seasons='{','.join(map(str, years))}'>",
+           f"<h3>{escape(name)}</h3><p class='soft small'>{escape(', '.join(x for x in (position, team) if x))}</p>"]
     now = seasons[seasons["season"] == season]
     if now.empty:
         out.append(f"<p class='gap'>No games played in {season}.</p>")
@@ -285,8 +292,9 @@ def player_card(name, position, team, season, weeks, seasons):
         key = "<span class='key'>Projected</span>" if weeks["projected_points"].notna().any() else ""
         out.append(f"<h4><span>{season} points by week</span>{key}</h4>{_week_chart(weeks)}")
     if len(seasons) > 1:
-        out.append(f"<h4>Points a game by season</h4>{_season_chart(seasons.tail(5))}")
-    return "".join(out)
+        out.append("<h4><span>Points a game by season</span><span>\u2190 \u2192 change year</span></h4>"
+                   + _season_chart(seasons, season))
+    return "".join([*out, "</div>"])
 
 
 def picks_so_far(picks):

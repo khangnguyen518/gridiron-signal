@@ -1,22 +1,24 @@
 /* Shows a player's card (GET /player-card) when a name in a table or a tier is hovered, or a tier
-   button gets keyboard focus. Clicking a name still opens the Player tab, so nothing is hover-only. */
+   button gets keyboard focus. Left and right arrows change its season. Clicking a name still opens the Player tab, so nothing is hover-only. */
 (function () {
   const NAMES = '.links td[data-dash-column=full_name], .tp';
   const cache = new Map();
-  let card, timer, current = null;
+  let card, timer, current = null, wanted = null;
 
   function hide() {
     clearTimeout(timer);
-    current = null;
+    current = wanted = null;
     if (card) card.hidden = true;
   }
 
-  function url(el) {
+  function url(el, year) {
     const value = el.querySelector('.dash-cell-value');
     const name = (el.classList.contains('tp') ? el.title : value ? value.textContent : '').trim();
     if (!name) return null;
     const query = new URLSearchParams({ name });
-    if (el.closest('#ss-table')) {
+    if (year) {
+      query.set('season', year);
+    } else if (el.closest('#ss-table')) {
       // Season stats shows one season, so its card does too
       const box = document.getElementById('ss-season-dropdown');
       const season = box && box.textContent.match(/\d{4}/);
@@ -40,9 +42,10 @@
     card.style.top = Math.max(gap, Math.min(y, innerHeight - h - gap)) + 'px';
   }
 
-  async function show(el) {
-    const u = url(el);
+  async function show(el, year) {
+    const u = url(el, year);
     if (!u) return;
+    wanted = u; // a later key press replaces it
     if (!cache.has(u)) {
       try {
         const r = await fetch(u);
@@ -50,7 +53,7 @@
         cache.set(u, r.ok ? await r.text() : '');
       } catch (e) { return; }
     }
-    if (current !== el || !el.isConnected || !cache.get(u)) return;
+    if (current !== el || wanted !== u || !el.isConnected || !cache.get(u)) return;
     if (!card) {
       card = document.createElement('div');
       card.className = 'peek';
@@ -58,8 +61,10 @@
       document.body.appendChild(card);
     }
     card.innerHTML = cache.get(u);
-    card.hidden = false;
-    place(el);
+    if (card.hidden || !year) { // changing the year keeps the card where it is
+      card.hidden = false;
+      place(el);
+    }
   }
 
   function enter(el, wait) {
@@ -80,6 +85,19 @@
   document.addEventListener('focusout', hide);
   document.addEventListener('scroll', hide, true);
   document.addEventListener('click', hide, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return hide();
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step || !current || !card || card.hidden || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.target.matches('input:not([type=radio]):not([type=checkbox]), textarea')) return; // typing
+    // Otherwise the arrows would also move the table's cell or the selected position button
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // Count from the year last asked for, so quick presses add up
+    const { season, seasons } = card.firstElementChild.dataset, years = seasons.split(',');
+    const from = (wanted && new URLSearchParams(wanted.split('?')[1]).get('season')) || season;
+    const next = years[years.indexOf(from) + step];
+    if (next) show(current, next);
+  }, true);
   document.documentElement.addEventListener('mouseleave', hide);
 })();

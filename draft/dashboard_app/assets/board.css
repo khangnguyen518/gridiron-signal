@@ -98,6 +98,7 @@ details.words dt{font-weight:600}details.words dd{color:var(--soft)}
 .peek svg{display:block;width:100%;height:auto}
 .peek .act{fill:#1f9d63}.peek .proj{fill:none;stroke:#d9742f;stroke-width:2;stroke-dasharray:4 3}
 .peek .base{stroke:var(--line)}
+.peek .off.act{opacity:.45}.peek .yr:not(.off){fill:var(--ink);font-weight:600}
 .peek text{fill:var(--soft);font-size:12px;text-anchor:middle}.peek .val{fill:var(--ink)}
 
 /* Tiers */
