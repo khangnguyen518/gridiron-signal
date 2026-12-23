@@ -466,19 +466,23 @@ def navigate_to_drilldown(active_cell, virtual_data, raw_data):
 draft_tiers_tab = html.Div(className="stack", children=[
     ui.card(
         html.Div(className="filters", children=[
-            ui.field("Position", ui.chips("tiers-position", POSITIONS, "RB" if "RB" in POSITIONS else POSITIONS[0])),
+            ui.field("Position", ui.chips("tiers-position", [*POSITIONS, "Flex"], "RB" if "RB" in POSITIONS else POSITIONS[0])),
         ]),
-        html.P("The top 40 by projected points a game. Players in one tier are close to interchangeable, "
-               "so the last one left in a tier is the one to worry about.",
-               className="soft small", style={"margin": "14px 0", "maxWidth": "46em"}),
+        html.P(id="tiers-note", className="soft small", style={"margin": "14px 0", "maxWidth": "46em"}),
         html.Div(id="tiers-list"),
     ),
 ])
 
 
-@app.callback(Output("tiers-list", "children"), Input("tiers-position", "value"))
+@app.callback([Output("tiers-list", "children"), Output("tiers-note", "children")], Input("tiers-position", "value"))
 def update_tiers(position):
-    return ui.tier_list(draft_board[draft_board["position"] == position].sort_values("position_rank").head(40))
+    note = ("Players in one tier are close to interchangeable, "
+            "so the last one left in a tier is the one to worry about.")
+    if position == "Flex":
+        return (ui.tier_list(ui.flex_tiers(draft_board).head(80)),
+                f"The top 80 running backs, receivers and tight ends together, by projected points a game. {note}")
+    players = draft_board[draft_board["position"] == position].sort_values("position_rank").head(40)
+    return ui.tier_list(players), f"The top 40 by projected points a game. {note}"
 
 
 # ---------------------------------------------------------- Player Drill-Down

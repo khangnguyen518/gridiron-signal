@@ -50,3 +50,19 @@ def test_tiers_are_in_order_with_bars_from_zero():
     assert [b.style["--v"] for b in buttons] == [1.0, 0.95]
     assert second.children[1].children[0].style["--v"] == 0.5
     assert second.children[0].children[1].children == "10.0 a game"
+
+
+def test_flex_tiers_run_across_positions():
+    df = pd.DataFrame(
+        {"full_name": ["Q", "R1", "W1", "T1", "R2", "none"], "position": ["QB", "RB", "WR", "TE", "RB", "WR"],
+         "projected_points": [25.0, 20.0, 19.8, 19.0, 18.9, None], "position_rank": [1, 1, 1, 1, 2, 2],
+         "position_tier": [1, 1, 1, 1, 2, 2]}
+    )  # fmt: skip
+    flex = ui.flex_tiers(df)
+    assert list(flex["full_name"]) == ["R1", "W1", "T1", "R2"]
+    assert list(flex["position_tier"]) == [1, 1, 2, 2]
+    assert list(flex["label"]) == ["RB1", "WR1", "TE1", "RB2"]
+    first = ui.tier_list(flex)[0].children[1].children
+    assert [b.id["index"] for b in first] == ["R1", "W1"]
+    assert first[0].children[0].children[1].children == " RB1"
+    assert list(df["position_tier"]) == [1, 1, 1, 1, 2, 2]

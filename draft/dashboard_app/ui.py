@@ -5,6 +5,9 @@ from dash import dash_table, dcc, html
 
 POSITION_ORDER = ["QB", "RB", "WR", "TE", "K", "DEF"]
 FLEX = ["RB", "WR", "TE"]
+# Half the 3% used within a position (tier_gap_relative_threshold in dbt). Three positions in one list
+# sit closer together, and at 3% everyone after the top eight lands in a single tier.
+FLEX_TIER_GAP = 0.015
 ALL = "All"
 
 # Both pass 3:1 on the light and dark cards. Projected is also dashed, so color never carries it alone.
@@ -156,16 +159,34 @@ def table(id, columns, *, links=False, sort=True, conditional=(), max_height="75
     )  # fmt: skip
 
 
+def flex_tiers(board, gap=FLEX_TIER_GAP):
+    """RB, WR and TE ranked together by projected points, with tiers that run across positions. Same rule
+    as fct_draft_board: a new tier starts when a player projects more than `gap` below the one above."""
+    df = board[board["position"].isin(FLEX) & board["projected_points"].notna()]
+    df = df.sort_values(["projected_points", "position_rank"], ascending=[False, True], kind="stable")
+    above = df["projected_points"].shift()
+    return df.assign(
+        label=df["position"] + df["position_rank"].astype(int).astype(str),
+        position_tier=((above - df["projected_points"]) / above > gap).cumsum() + 1,
+        position_rank=range(1, len(df) + 1),
+    )
+
+
 def tier_list(players):
-    """One row per tier, best first. Bars start at zero and share one scale."""
+    """One row per tier, best first. Bars start at zero and share one scale. A `label` column, when there
+    is one, follows the name."""
     top = players["projected_points"].max()
     rows = []
+
+    def tag(p):
+        return [html.Span(f" {p.label}", className="soft small")] if hasattr(p, "label") else []
+
     for tier, group in players.groupby("position_tier", sort=True):
         lo, hi = group["projected_points"].min(), group["projected_points"].max()
         span = f"{hi:.1f}" if f"{lo:.1f}" == f"{hi:.1f}" else f"{lo:.1f} to {hi:.1f}"
         buttons = [
             html.Button(
-                [html.Span(p.full_name), html.Span(f"{p.projected_points:.1f}")],
+                [html.Span([p.full_name, *tag(p)]), html.Span(f"{p.projected_points:.1f}")],
                 id={"type": "tier-player", "index": p.full_name}, className="tp", title=p.full_name,
                 style={"--v": round(max(p.projected_points, 0) / top, 3) if top > 0 else 0},
             )

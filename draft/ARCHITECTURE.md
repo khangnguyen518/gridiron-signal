@@ -159,6 +159,13 @@ to each position's top 40). A *relative* gap was necessary because these
 projections decline smoothly with no dramatic cliffs -- an absolute-points
 threshold either never tripped or was dominated by the long flat tail.
 
+The Tiers tab's **Flex** choice ranks RB, WR and TE together by projected points
+and tiers them with the same rule. The dashboard computes it (`ui.flex_tiers`),
+so it is not a mart column. Its threshold is 0.015: three positions in one list
+sit closer together, and at 0.03 the 2026 board put everyone after the top
+eight in one tier. Like 0.03, it was set by looking at one season's board, not
+tested against results.
+
 ## Dashboard (`dashboard_app/app.py`)
 
 Single-file Dash app, loads all 4 marts into pandas at import time (no
@@ -170,7 +177,7 @@ read CSS variables, so the stylesheet also recolors chart text and grid lines.
 
 **Tabs**: Board (cheat sheet; Player stays pinned, and the Columns buttons
 switch between Value, Role, Risk and schedule, last season, or everything),
-Tiers (players grouped by tier, click one to open the Player tab), Player
+Tiers (players grouped by tier, by position or for the flex spot, click one to open the Player tab), Player
 (headline numbers, points by week, season trend), Season stats (sortable
 table and projected-vs-actual scatter), Live draft (your turn, players left,
 latest picks, players left in each tier).
