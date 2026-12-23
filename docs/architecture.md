@@ -112,6 +112,9 @@ member's habits to `output/scout/` (`scout.py`, see `docs/scouting-report.md`).
 **`nflm draft-odds`** fits the pick model on the league's earlier drafts and simulates the picks before your next
 turns (`lasts.py`, `draft_odds.py`, decision 0025). `nflm lasts-backtest` tests it.
 
+**`nflm draft-sim`** uses the same setup to simulate every remaining pick and writes a page (`draft_sim.py`,
+decision 0026).
+
 **`nflm log-projections`** re-reads BigQuery, runs steps 1 to 6 for the league in `.env`, and appends every player's
 row to `nflm_raw.projection_snapshots` for the forward test (decision 0019).
 

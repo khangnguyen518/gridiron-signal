@@ -44,6 +44,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/lasts.py`    chance a player lasts until your next pick (0025)
 - `src/nfl_model/lasts_backtest.py` test of those chances on the league's past drafts
 - `src/nfl_model/draft_odds.py` those chances for a live draft, used by the command and the Live Draft tab in `draft/`
+- `src/nfl_model/draft_sim.py` whole-draft simulation page, probabilities for every pick (0026, template `draft_sim.html`)
 - `src/nfl_model/lines.py`    Kalshi ladders to spread and total
 - `src/nfl_model/sleeper.py`  Sleeper API
 - `src/nfl_model/scoring.py`  league scoring
@@ -76,6 +77,7 @@ A change that breaks a decision needs a new record first.
 - Team ratings for future lines: `uv run nflm ratings-backtest` (tunes on 2012-2017, tests 2019-2025, writes `ratings` into the model card)
 - Scouting report: `uv run nflm scout [--user NAME] [--league-id ID]` (writes `output/scout/scout.html`)
 - Draft odds: `uv run nflm draft-odds [--user NAME] [--at-pick N]`; test with `uv run nflm lasts-backtest`
+- Draft simulation: `uv run nflm draft-sim [--user NAME] [--at-pick N] [--sims N]` (writes `output/lasts/draft_sim.html`)
 - Draft board: `cd draft && uv run --group draft python dashboard_app/app.py` (port 8051, see `draft/README.md`)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check src tests --fix && uv run ruff format src tests`

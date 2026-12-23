@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft simulator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#0b0c0e);--card:light-dark(#fff,#16181b);--fill:light-dark(#f0f1f3,#23262a);
+--ink:light-dark(#111315,#f3f4f5);--soft:light-dark(#5c6167,#a2a8af);--line:light-dark(#ebecef,#26292e);
+--up:light-dark(#0b7a48,#4ccf8c);--upsoft:light-dark(#a9dcc1,#1f5a3d);--uptint:light-dark(#e9f6ef,#12291e);--shadow:light-dark(0 1px 2px #1113150a,0 0 0 1px #ffffff0a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.011em}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.15;font-weight:650;letter-spacing:-.03em}
+h2{font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+h3{font-size:16px;font-weight:600}
+.wrap{max-width:1160px;margin:auto;padding:28px max(16px,3vw) 40px;display:grid;gap:20px}
+.soft{color:var(--soft)}.small{font-size:14px}
+header p{margin-top:8px;max-width:46em}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:var(--shadow)}
+.card>p{margin-top:4px;max-width:50em}
+.turns{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:24px 32px;margin-top:18px}
+.p{position:relative;display:flex;justify-content:space-between;gap:10px;padding:6px 0 9px;font-size:15px}
+.p::before,.p::after{content:"";position:absolute;left:0;bottom:3px;height:3px;border-radius:2px;width:100%;background:var(--fill)}
+.p::after{width:calc(var(--v)*100%);background:var(--up)}
+.p span:last-child{font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-height:44px;max-width:100%}
+:focus-visible{outline:2px solid var(--up);outline-offset:2px}
+.scroll{overflow:auto;margin-top:14px;max-height:75vh}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{position:sticky;top:0;z-index:1;background:var(--card);font-weight:500;color:var(--soft);white-space:nowrap}
+#board th:not(:first-child),#board td{text-align:right}
+#board th:first-child{position:sticky;left:0;z-index:1;background:var(--card);font-weight:600;min-width:150px}
+#board thead th:first-child{z-index:2}
+#board td.c{background:color-mix(in srgb,var(--upsoft) calc(var(--v)*100%),transparent)}
+#every tr.me td{background:var(--uptint)}
+#every td:first-child{white-space:nowrap;font-weight:600}
+.like span{display:inline-block;margin-right:12px;white-space:nowrap}.like b{font-weight:600}
+.mix{white-space:nowrap}
+</style>
+</head>
+<body>
+<noscript><p style="padding:16px;font-weight:600">Open this file in a browser to see it. This preview has JavaScript turned off.</p></noscript>
+<div class="wrap">
+  <header><h1>Draft simulator</h1><p class="soft" id="intro"></p></header>
+  <section class="card"><h2>Your picks</h2><p class="soft small">The best players by ADP with at least a 1 in 4 chance of being there, if you have not taken them already.</p><div class="turns" id="turns"></div></section>
+  <section class="card"><h2>Every pick</h2><p class="soft small" id="everynote"></p>
+    <div class="tools"><select id="who" aria-label="Show picks by member"></select></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Every pick"><table id="every"></table></div></section>
+  <section class="card"><h2>Every player at your picks</h2><p class="soft small">Chance each player is still there at each of your picks.</p>
+    <div class="tools"><input id="q" type="search" placeholder="Search players" aria-label="Search players"><select id="pos" aria-label="Position"><option value="">All positions</option></select></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Every player at your picks"><table id="board"></table></div></section>
+  <footer class="soft small" id="foot"></footer>
+</div>
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const there=v=>v<.05?"<5%":v>.95?">95%":Math.round(v*100)+"%";
+const went=v=>v<.01?"<1%":Math.round(v*100)+"%";
+const label=t=>(t.includes(" and ")?"Picks ":"Pick ")+t;
+const POS=["QB","RB","WR","TE","K","DEF"];
+$("intro").textContent=`${D.sims.toLocaleString()} simulated ${D.season} drafts from pick ${D.start}. Every member picks the way this league has in past drafts, based on ADP and open roster spots.`+(D.replay?" This is a replay, so the real picks are shown too.":"");
+$("turns").innerHTML=D.turns.map((t,k)=>`<div><h3>${label(t)}</h3>${D.players.filter(p=>p.there[k]>=.25).slice(0,6).map(p=>`<div class="p" style="--v:${p.there[k]}"><span>${esc(p.name)} <span class="soft small">${esc(p.pos)}</span></span><span>${there(p.there[k])}</span></div>`).join("")||'<p class="soft small">No listed player is likely.</p>'}</div>`).join("");
+$("everynote").textContent="The five likeliest players at each pick. Single picks are very hard to call: past the first rounds, even the favorite is usually under 1 in 10. The nearer the pick, the more these numbers say."+(D.replay?" The last column is who really went, with the chance the simulation gave it.":"");
+const names=[...new Set(D.picks.map(r=>r.member))].sort((a,b)=>a.localeCompare(b));
+$("who").innerHTML=`<option value="">Everyone</option>`+names.map(n=>`<option value="${esc(n)}">${esc(n)}${n===D.me?" (you)":""}</option>`).join("");
+function every(){const w=$("who").value;
+  $("every").innerHTML=`<thead><tr><th scope="col">Pick</th><th scope="col">Member</th><th scope="col">Likely players</th><th scope="col">Position</th>${D.replay?'<th scope="col">Really went</th>':""}</tr></thead><tbody>`+D.picks.filter(r=>!w||r.member===w).map(r=>{
+    const mix=r.positions.map((v,i)=>[POS[i],v]).filter(x=>x[1]>=.1).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,v])=>`${n} ${went(v)}`).join(", ");
+    const a=r.actual;
+    return `<tr class="${r.mine?"me":""}"><td>${r.pick} <span class="soft">R${r.round}</span></td><td>${esc(r.member)}</td><td class="like">${r.likely.map(x=>`<span>${esc(D.players[x.i].name)} <b>${went(x.p)}</b></span>`).join("")}</td><td class="mix">${mix}</td>${D.replay?`<td>${a?`${esc(a.name)} <span class="soft">${a.p==null?"not on the ADP list":went(a.p)}</span>`:""}</td>`:""}</tr>`}).join("")+"</tbody>"}
+$("who").onchange=every;every();
+$("pos").innerHTML+=POS.map(p=>`<option>${p}</option>`).join("");
+function board(){const q=$("q").value.trim().toLowerCase(),f=$("pos").value;
+  const rows=D.players.filter(p=>(!f||p.pos===f)&&(!q||p.name.toLowerCase().includes(q)));
+  $("board").innerHTML=`<thead><tr><th scope="col">Player</th><th scope="col">ADP</th>${D.turns.map(t=>`<th scope="col">${label(t)}</th>`).join("")}</tr></thead><tbody>`+(rows.map(p=>`<tr><th scope="row">${esc(p.name)} <span class="soft">${esc(p.pos)}</span></th><td>${p.adp.toFixed(1)}</td>${p.there.map(v=>`<td class="c" style="--v:${v.toFixed(2)}">${there(v)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${D.turns.length+2}" style="text-align:left">No players match.</td></tr>`)+"</tbody>"}
+$("q").oninput=board;$("pos").onchange=board;board();
+$("foot").textContent=`Built ${new Date(D.built).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}. For the choice in front of you, use nflm draft-odds: it tested at least as well one turn ahead. This page tested better over a whole draft. ADP from FantasyFootballCalculator.`;
+}
+</script>
+</body>
+</html>

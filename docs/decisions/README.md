@@ -36,6 +36,7 @@ A new decision gets the next number. A changed decision gets a new record that m
 | 0023 | Ten thousand simulations, one game at a time | Accepted |
 | 0024 | The draft helper lives in this repo, in draft/ | Accepted |
 | 0025 | Draft odds use ADP alone, fit on the league's own drafts | Accepted |
+| 0026 | Simulate whole drafts with roster spots and overdue players | Accepted |
 
 ## Template
 ```

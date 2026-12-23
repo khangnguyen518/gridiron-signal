@@ -15,6 +15,19 @@ Run it again after each pick. It takes a few seconds, reads only public APIs, an
 - **Order:** snake drafts, with traded picks, keepers and third-round reversal handled.
 - **Model:** decision 0025. The players come from FantasyFootballCalculator's PPR ADP list.
 
+## Simulating the whole draft
+```bash
+uv run nflm draft-sim                     # from where the draft stands, or a replay if it is over
+uv run nflm draft-sim --at-pick 50        # from an earlier point
+```
+
+Plays the rest of the draft out 10,000 times in a few seconds and writes `output/lasts/draft_sim.html`:
+who may be there at each of your picks, the likeliest players and positions at every pick, and every
+player's chance at each of your picks. A replay also shows who really went.
+
+It works once Sleeper has the draft order. Use it to plan, and `draft-odds` for the choice in front of
+you: they use different models (decision 0026).
+
 ## On the draft board
 The Live Draft tab of the draft board (`draft/README.md`) shows the same chances while a draft runs. Pick
 your team once; the browser remembers it, or set `SLEEPER_USERNAME` in `.env`. The odds refresh within

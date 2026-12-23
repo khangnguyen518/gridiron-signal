@@ -70,6 +70,7 @@ uv run nflm league --refresh      # re-read BigQuery after new stats load
 uv run nflm league --discord      # post the summary to the Discord webhook too
 uv run nflm scout                 # how each league member drafts, from past drafts
 uv run nflm draft-odds            # chance each player lasts to your next picks in a live draft
+uv run nflm draft-sim             # simulate the whole draft: probabilities for every pick
 uv run nflm refresh               # check sports_db is fresh, then dbt build (cron on the VM)
 uv run nflm refresh --force       # build even if sports_db did not build in the last 30 hours
 uv run nflm record-lines          # append a snapshot of Kalshi lines and player props (hourly cron on the VM)
@@ -91,7 +92,7 @@ uv run pytest
 | [docs/backtest.md](docs/backtest.md) | method, results by position and season, tuning findings |
 | [docs/league-tool.md](docs/league-tool.md) | `nflm league` usage, output, rules, Kalshi lines |
 | [docs/scouting-report.md](docs/scouting-report.md) | `nflm scout`: how member draft habits are measured and tested |
-| [docs/draft-odds.md](docs/draft-odds.md) | `nflm draft-odds`: usage, keepers, draft-day ADP |
+| [docs/draft-odds.md](docs/draft-odds.md) | `nflm draft-odds` and `nflm draft-sim`: usage, keepers, draft-day ADP |
 | [docs/runbook.md](docs/runbook.md) | weekly refresh, retuning, troubleshooting |
 | [deploy/README.md](deploy/README.md) | daily refresh and Discord lineup posts on the shared VM |
 | [docs/decisions/](docs/decisions/README.md) | why each design choice was made |

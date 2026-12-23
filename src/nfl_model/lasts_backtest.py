@@ -16,9 +16,11 @@ from nfl_model import config, lasts, scout, sleeper
 VARIANTS = {
     "adp": (lasts.ADP_FEATURES, 0.0),
     "adp+need": (lasts.ADP_FEATURES + lasts.NEED_FEATURES, lasts.SHOCK),
-    "adp+need+habits": (lasts.FEATURES, lasts.SHOCK),
+    "adp+need+habits": (lasts.ADP_FEATURES + lasts.NEED_FEATURES + lasts.HABIT_FEATURES, lasts.SHOCK),
+    "adp+need+overdue": (lasts.ADP_FEATURES + lasts.NEED_FEATURES + lasts.OVERDUE, 0.0),
 }
 LIVE = "adp"  # what `nflm draft-odds` uses: the others did not beat it (decision 0025)
+WHOLE_DRAFT = "adp+need+overdue"  # what `nflm draft-sim` uses: best over a whole draft (decision 0026)
 TEST_SEASONS = [2025, 2026]
 
 
@@ -173,6 +175,29 @@ def score_season(sts: dict[int, list[dict]], season: int) -> pd.DataFrame:
     return score(sts[season], {v: lasts.fit(train, use) for v, (use, _) in VARIANTS.items()})
 
 
+def score_whole_draft(sts: dict[int, list[dict]], season: int, n_sims: int = 4000) -> pd.DataFrame:
+    """Simulate one draft from its first pick: one row per later pick, player and model, with the chance
+    the player is still there and whether he was. Players are those whose ADP is near the pick."""
+    train = [c for y, s in sts.items() if y < season for c in choices(s)]
+    first = sts[season][0]
+    at = np.flatnonzero(first["free"])
+    players = first["players"].iloc[at].reset_index(drop=True)
+    adp, rows = players["adp"].to_numpy(), []
+    for name in ("adp", "adp+need", WHOLE_DRAFT):
+        use, shock = VARIANTS[name]
+        w = lasts.fit(train, use)
+        taken = lasts.simulate_draft(players, sts[season], first["rosters"], w, first["need"], shock, n_sims)
+        there = lasts.still_there(taken, len(players), np.zeros(len(sts[season]), dtype=bool))
+        for i, s in enumerate(sts[season]):
+            near = (adp > 0.4 * s["pick"]) & (adp < 2 * s["pick"] + 10)
+            rows.append(
+                pd.DataFrame(
+                    {"season": season, "model": name, "p": there[i, near], "lasted": s["free"][at][near]}
+                )
+            )
+    return pd.concat(rows, ignore_index=True)
+
+
 def gap_interval(scored: pd.DataFrame, a: str, b: str, n: int = 4000) -> tuple[float, float, float]:
     """Brier of model `a` minus `b` (below zero: `a` is better) and its 95% interval, resampling whole
     rounds: picks in the same round share the same available players."""
@@ -182,6 +207,15 @@ def gap_interval(scored: pd.DataFrame, a: str, b: str, n: int = 4000) -> tuple[f
     i = np.random.default_rng(0).integers(len(g), size=(n, len(g)))
     boot = g[i, 0].sum(axis=1) / g[i, 1].sum(axis=1)
     return g[:, 0].sum() / g[:, 1].sum(), *np.quantile(boot, [0.025, 0.975])
+
+
+def calibration(scored: pd.DataFrame) -> str:
+    """Predicted chance against the share who lasted, by band."""
+    bins = pd.cut(scored["p"], [-0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
+    cal = scored.groupby(bins, observed=True).agg(
+        players=("p", "size"), predicted=("p", "mean"), lasted=("lasted", "mean")
+    )
+    return cal.round(3).to_string()
 
 
 def main(league_id: str) -> None:
@@ -199,13 +233,13 @@ def main(league_id: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     scored.to_csv(out / "backtest.csv", index=False)
     print(summary(scored).round(4).to_string())
-    for a, b in (("adp+need", "adp"), ("adp+need+habits", "adp+need")):
+    for a, b in (("adp+need", "adp"), ("adp+need+habits", "adp+need"), ("adp+need+overdue", "adp")):
         d, lo, hi = gap_interval(scored, a, b)
         print(f"Brier, {a} minus {b}: {d:+.4f} (95% {lo:+.4f} to {hi:+.4f})")
-    s = scored[scored["model"] == LIVE]
-    bins = pd.cut(s["p"], [-0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
-    print(f"\n{LIVE}, predicted against real:")
-    cal = s.groupby(bins, observed=True).agg(
-        players=("p", "size"), predicted=("p", "mean"), lasted=("lasted", "mean")
-    )
-    print(cal.round(3).to_string())
+    print(f"\n{LIVE}, next turn, predicted against real:")
+    print(calibration(scored[scored["model"] == LIVE]))
+    whole = pd.concat([score_whole_draft(sts, y) for y in seasons], ignore_index=True)
+    print("\nWhole draft, simulated from the first pick:")
+    print(summary(whole).round(4).to_string())
+    print(f"\n{WHOLE_DRAFT}, whole draft, predicted against real:")
+    print(calibration(whole[whole["model"] == WHOLE_DRAFT]))

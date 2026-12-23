@@ -10,6 +10,7 @@ uv run nflm log-projections [--week N]
 uv run nflm kdef-backtest
 uv run nflm scout [--league-id ID] [--user NAME]
 uv run nflm draft-odds [--league-id ID] [--user NAME] [--at-pick N]
+uv run nflm draft-sim [--league-id ID] [--user NAME] [--at-pick N] [--sims N]
 uv run nflm lasts-backtest [--league-id ID]
 """
 
@@ -40,6 +41,12 @@ def main() -> None:
     do.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
     do.add_argument("--user", help="your Sleeper display name (default SLEEPER_USERNAME in .env)")
     do.add_argument("--at-pick", type=int, help="replay the draft as it stood before this pick")
+
+    ds = sub.add_parser("draft-sim", help="simulate the rest of the draft: probabilities for every pick")
+    ds.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
+    ds.add_argument("--user", help="your Sleeper display name (default SLEEPER_USERNAME in .env)")
+    ds.add_argument("--at-pick", type=int, help="start from the draft as it stood before this pick")
+    ds.add_argument("--sims", type=int, default=10_000, help="simulated drafts (default 10,000)")
 
     lb = sub.add_parser("lasts-backtest", help="test the draft odds on the league's past drafts")
     lb.add_argument("--league-id", help="Sleeper league ID (default SLEEPER_LEAGUE_ID in .env)")
@@ -72,7 +79,7 @@ def main() -> None:
         if not league_id:
             raise SystemExit("Pass --league-id or set SLEEPER_LEAGUE_ID in .env")
         league.run(league_id, args.user or config.SLEEPER_USERNAME, args.week, discord=args.discord)
-    elif args.command in ("scout", "draft-odds", "lasts-backtest"):
+    elif args.command in ("scout", "draft-odds", "draft-sim", "lasts-backtest"):
         from nfl_model import config
 
         league_id = args.league_id or config.SLEEPER_LEAGUE_ID
@@ -86,6 +93,11 @@ def main() -> None:
             from nfl_model import draft_odds
 
             draft_odds.run(league_id, args.user or config.SLEEPER_USERNAME, args.at_pick)
+        elif args.command == "draft-sim":
+            from nfl_model import draft_sim
+
+            me = args.user or config.SLEEPER_USERNAME
+            draft_sim.run(league_id, me, args.at_pick, args.sims)
         else:
             from nfl_model import lasts_backtest
 

@@ -26,7 +26,8 @@ NEED_FEATURES = [
     "open_starter", "depth", "second_kdef", "must_fill",
 ]  # fmt: skip
 HABIT_FEATURES = ["rookies", "n_te", "wr_early", "n_wr"]
-FEATURES = ADP_FEATURES + NEED_FEATURES + HABIT_FEATURES
+OVERDUE = ["overdue"]  # how far past his ADP a player has slipped
+FEATURES = ADP_FEATURES + NEED_FEATURES + HABIT_FEATURES + OVERDUE
 
 
 def slots(roster_positions: list[str]) -> tuple[np.ndarray, int]:
@@ -55,6 +56,7 @@ def features(
     cols = {
         "log_adp": log_adp,
         "log_adp_x_pick": log_adp * log_pick,
+        "overdue": np.maximum(log_pick - log_adp, 0),
         "is_qb": pos == QB,
         "is_wr": pos == WR,
         "is_te": pos == TE,
@@ -141,3 +143,68 @@ def chance_to_last(
         gone[sims[inside], took[inside]] = True
         mine[sims[inside], pos[took[inside]]] += 1
     return 1 - gone[:, :n].mean(axis=0)
+
+
+def simulate_draft(
+    pool: pd.DataFrame,
+    upcoming: list[dict],
+    rosters: dict[str, np.ndarray],
+    weights: np.ndarray,
+    need,
+    shock: float = SHOCK,
+    n_sims: int = N_SIMS,
+    seed: int = 0,
+) -> np.ndarray:
+    """Who goes at every upcoming pick: one row per simulated draft, one column per pick, holding the
+    row in `pool`, or len(pool) for someone outside the ADP list.
+
+    Same model as `chance_to_last`, without habits. A player's pull splits into his own part
+    (ADP, rookie) and a part that depends only on position and the member's roster, so every roster is
+    worked out once per position instead of once per player.
+    """
+    rng = np.random.default_rng(seed)
+    n, sims = len(pool), np.arange(n_sims)
+    pos = pool["pos"].to_numpy()
+    # one identical player per position: they differ only in the position part
+    probe = pd.DataFrame({"pos": range(len(POS)), "adp": 1.0, "rookie": False})
+    state = {m["member"]: np.tile(rosters[m["member"]], (n_sims, 1)) for m in upcoming}
+    shared = np.zeros((n_sims, n + 1), dtype=np.float32)
+    shared[:, :n] = rng.normal(scale=shock, size=(n_sims, n))
+    slot = np.append(pos, len(POS))  # the probe's last row is the outside option
+    out = np.empty((n_sims, len(upcoming)), dtype=np.int32)
+    for i, m in enumerate(upcoming):
+        mine = state[m["member"]]
+        combos, which = np.unique(mine, axis=0, return_inverse=True)
+        by_pos = np.stack(
+            [features(probe, c, m["pick"], m["left"], m["early"], need) @ weights for c in combos]
+        )
+        full = features(pool, combos[0], m["pick"], m["left"], m["early"], need) @ weights
+        player_part = full - by_pos[0, slot]
+        u = (by_pos[:, slot] + player_part).astype(np.float32)[which.ravel()]
+        u += shared
+        noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
+        u -= np.log(np.maximum(noise, 1e-30))  # Gumbel noise. A draw can round to 0
+        took = u.argmax(axis=1)
+        out[:, i] = took
+        inside = took < n
+        shared[sims[inside], took[inside]] = -np.inf  # gone from this simulated draft
+        mine[sims[inside], pos[took[inside]]] += 1
+    return out
+
+
+def still_there(taken: np.ndarray, n_players: int, mine: np.ndarray) -> np.ndarray:
+    """Chance each player is there before each pick, if I have not taken him: picks x players.
+
+    `taken` comes from `simulate_draft`, `mine` marks my own picks. A draft where I take the player says
+    nothing about how long he would have lasted, so it leaves the count there (Kaplan-Meier).
+    """
+    n_sims, n_picks = taken.shape
+    at_risk = np.full(n_players, float(n_sims))
+    chance, out = np.ones(n_players), np.empty((n_picks, n_players))
+    for i in range(n_picks):
+        out[i] = chance
+        went = np.bincount(taken[:, i], minlength=n_players + 1)[:n_players]
+        if not mine[i]:
+            chance = chance * (1 - np.divide(went, at_risk, out=np.zeros(n_players), where=at_risk > 0))
+        at_risk = at_risk - went
+    return out

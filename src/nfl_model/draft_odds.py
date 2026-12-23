@@ -53,6 +53,30 @@ def pick_owners(draft: dict, traded: list[dict]) -> dict[int, tuple[int, int]]:
     return out
 
 
+def board(
+    players: pd.DataFrame, picks: list[dict], owners: dict[int, tuple[int, int]]
+) -> tuple[pd.DataFrame, list[dict], dict[int, np.ndarray]]:
+    """The draft as it stands: players still available, the picks to come, and rosters by position."""
+    rosters = {rid: np.zeros(len(lasts.POS), dtype=int) for _, rid in owners.values()}
+    taken = set()
+    for p in picks:
+        m = p["metadata"]
+        name = f"{m.get('first_name', '')} {m.get('last_name', '')}"
+        taken.add(player_key(name, m["position"], m.get("team")))
+        if m["position"] in lasts.POS:
+            rosters[p["roster_id"]][lasts.POS.index(m["position"])] += 1
+    filled = {p["pick_no"] for p in picks}
+    coming = [n for n in sorted(owners) if n not in filled]
+    left = pd.Series([owners[n][1] for n in coming], dtype=int).value_counts().to_dict()
+    upcoming = []
+    for n in coming:
+        rnd, rid = owners[n]
+        early = rnd <= scout.EARLY_ROUNDS
+        upcoming.append({"member": rid, "pick": n, "round": rnd, "left": left[rid], "early": early})
+        left[rid] -= 1
+    return players[~players["key"].isin(taken)].reset_index(drop=True), upcoming, rosters
+
+
 def odds(
     players: pd.DataFrame,
     picks: list[dict],
@@ -66,29 +90,13 @@ def odds(
 
     `picks` are the ones made, keepers included. The second chance assumes I take someone else first.
     """
-    filled = {p["pick_no"] for p in picks}
-    coming = [n for n in sorted(owners) if n not in filled]
-    mine = next_turns(coming, [n for n in coming if owners[n][1] == me])
+    free, upcoming, rosters = board(players, picks, owners)
+    coming = [u["pick"] for u in upcoming]
+    mine = next_turns(coming, [u["pick"] for u in upcoming if u["member"] == me])
     if not mine:
         return pd.DataFrame(), []
-    rosters = {rid: np.zeros(len(lasts.POS), dtype=int) for _, rid in owners.values()}
-    taken = set()
-    for p in picks:
-        m = p["metadata"]
-        name = f"{m.get('first_name', '')} {m.get('last_name', '')}"
-        taken.add(player_key(name, m["position"], m.get("team")))
-        if m["position"] in lasts.POS:
-            rosters[p["roster_id"]][lasts.POS.index(m["position"])] += 1
-    left = pd.Series([owners[n][1] for n in coming]).value_counts().to_dict()
-    between = []
-    for n in coming:
-        rnd, rid = owners[n]
-        early = rnd <= scout.EARLY_ROUNDS
-        between.append({"member": rid, "pick": n, "left": left[rid], "early": early})
-        left[rid] -= 1
-    free = players[~players["key"].isin(taken)].reset_index(drop=True)
     for col, target in zip(("next", "after"), mine, strict=False):
-        others = [b for b in between if b["pick"] < target and b["member"] != me]
+        others = [b for b in upcoming if b["pick"] < target and b["member"] != me]
         free[col] = lasts.chance_to_last(free, others, rosters, weights, need, shock=shock)
     return free, mine
 
@@ -108,15 +116,19 @@ class LeagueDraft:
 
     def update(self, picks: list[dict], member: str) -> tuple[pd.DataFrame, list[int]]:
         """`odds` for one member, given the picks made so far. Trades made mid-draft count."""
+        picks, owners = self.now(picks)
+        me = self.teams[member]
+        return odds(self.players, picks, owners, me, self.weights, self.need, self.shock)
+
+    def now(self, picks: list[dict]) -> tuple[list[dict], dict[int, tuple[int, int]]]:
+        """The picks with keepers added, and who owns every pick after the latest trades."""
         try:
             self.traded = sleeper.traded_picks(self.draft["draft_id"])
         except requests.RequestException:
             pass  # keep the last known trades: stale beats nothing with a pick clock running
         listed = {str(p["player_id"]) for p in picks}
         picks = picks + [k for k in self.unplaced_keepers if k["player_id"] not in listed]
-        owners = pick_owners(self.draft, self.traded)
-        me = self.teams[member]
-        return odds(self.players, picks, owners, me, self.weights, self.need, self.shock)
+        return picks, pick_owners(self.draft, self.traded)
 
 
 def team_names(league_id: str) -> dict[str, int]:
@@ -126,8 +138,9 @@ def team_names(league_id: str) -> dict[str, int]:
     return {u["display_name"]: owned[u["user_id"]] for u in users if u["user_id"] in owned}
 
 
-def prepare(league_id: str) -> LeagueDraft:
-    """Everything `update` needs for the league's current draft. Raises NotReady with the reason."""
+def prepare(league_id: str, variant: str = bt.LIVE) -> LeagueDraft:
+    """Everything `update` needs for the league's current draft, with one of the backtest's models.
+    Raises NotReady with the reason."""
     lg = sleeper.league(league_id)
     draft = sleeper.draft(lg["draft_id"])
     if draft["type"] != "snake":
@@ -152,7 +165,7 @@ def prepare(league_id: str) -> LeagueDraft:
     train = [c for y, s in past.items() if y < season for c in bt.choices(s)]
     if not train:
         raise NotReady("No earlier draft in this league to learn from.")
-    use, shock = bt.VARIANTS[bt.LIVE]
+    use, shock = bt.VARIANTS[variant]
     return LeagueDraft(
         draft=draft,
         teams=team_names(league_id),
@@ -179,16 +192,16 @@ def run(league_id: str, me: str | None, at_pick: int | None = None, top: int = 3
         picks = [p for p in picks if p["pick_no"] < at_pick or p.get("is_keeper")]
     elif ready.draft["status"] == "complete":
         raise SystemExit("The draft is over. Use --at-pick N to replay it from pick N.")
-    board, mine = ready.update(picks, names[me.lower()])
+    chances, mine = ready.update(picks, names[me.lower()])
     if not mine:
         raise SystemExit("You have no picks left.")
 
-    show = board.head(top)[["name", "position", "team", "adp"]].copy()
+    show = chances.head(top)[["name", "position", "team", "adp"]].copy()
     for col, n in zip(("next", "after"), mine, strict=False):
-        show[f"pick {n}"] = board[col].head(top).map(percent)
+        show[f"pick {n}"] = chances[col].head(top).map(percent)
     print(f"Chance each player is still there at your next picks ({', '.join(map(str, mine))}).")
     print(show.to_string(index=False))
     out = config.OUTPUT_DIR / "lasts"
     out.mkdir(parents=True, exist_ok=True)
-    board.to_csv(out / "draft_odds.csv", index=False)
-    return board
+    chances.to_csv(out / "draft_odds.csv", index=False)
+    return chances
