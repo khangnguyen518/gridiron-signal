@@ -1,0 +1,306 @@
+version: 2
+
+models:
+  - name: dim_player
+    description: One row per Sleeper player_id (includes team defenses and kickers).
+    columns:
+      - name: player_id
+        tests: [not_null]
+      - name: position
+        tests: [not_null]
+
+  - name: fct_player_week
+    description: >
+      Actual vs projected fantasy points per player, per week, per league,
+      plus volume/efficiency/snap-share context stats. Grain
+      (player_id, season, week, league_id).
+    columns:
+      - name: player_id
+        tests: [not_null]
+      - name: season
+        tests: [not_null]
+      - name: actual_points
+        tests:
+          - accepted_range:
+              min_value: -20
+              max_value: 100
+      - name: projected_points
+        tests:
+          - accepted_range:
+              min_value: -20
+              max_value: 100
+
+  - name: fct_player_season
+    description: >
+      Season totals, points-per-game, positional rank, and points_stddev
+      (week-to-week consistency) per player per league. Grain
+      (player_id, season, league_id).
+    columns:
+      - name: player_id
+        tests: [not_null]
+      - name: season
+        tests: [not_null]
+      - name: games_played
+        tests:
+          - accepted_range:
+              min_value: 0
+              max_value: 18
+
+  - name: fct_draft_board
+    description: >
+      One row per player per league for the current season: projected
+      points, last-season reference stats, consensus ADP/expert-rank
+      averages (avg_adp/avg_rank, each blended from several independent
+      sources) plus landmine_score (their divergence), VORP (cross-position
+      value over replacement), gap-based position tier, RB handcuff
+      flagging, and team O-line quality. Grain (player_id, league_id).
+    columns:
+      - name: player_id
+        tests: [not_null]
+      - name: injury_status
+        description: Sleeper's current injury designation for this player (e.g. "Questionable", "IR") -- a live snapshot from /v1/players/nfl, not historical.
+      - name: injury_body_part
+        description: Sleeper's current injury body-part note, same snapshot as injury_status.
+      - name: injury_notes
+        description: Sleeper's free-text injury note, same snapshot as injury_status.
+      - name: recent_team_games
+        description: Games the player's team(s) actually played over the last 3 completed seasons (from int_injury_rate.sql) -- the denominator behind injury_rate.
+      - name: recent_games_missed
+        description: >
+          Games the player's team played but the player has no actual_points
+          for, over the last 3 completed seasons -- a durability proxy, NOT
+          a confirmed-injury count (also catches healthy scratches and
+          backups who never earned playing time). Weight this more for an
+          established starter than a career backup.
+      - name: injury_rate
+        description: >
+          recent_games_missed / recent_team_games over the last 3 completed
+          seasons -- see recent_games_missed's caveat about what "missed"
+          actually captures here. Each season uses the team the player
+          appeared with most. A season with no matchup rows at all for the
+          player is left out of both sides, so a fully missed season does
+          not raise the rate. Null for rookies.
+      - name: depth_chart_position
+        description: Sleeper's depth chart position group for this player (e.g. "RB"), from the same /v1/players/nfl payload dim_player is built from.
+      - name: depth_chart_order
+        description: Sleeper's depth chart rank within that position group (1 = starter/first on the chart). A cheap, already-available role-security signal -- see trailing_snap_share_avg for the other half of a snap-share forecast.
+      - name: trailing_snap_share_avg
+        description: >
+          Average snap_share over this player's most recent 4 games with
+          real data (regardless of season boundary -- right now that's
+          each player's last 4 games of 2025, since 2026 hasn't started).
+          4 games was picked empirically: backtested trailing windows of
+          1-8 games against next-game snap_share across all of 2018-2025
+          (see int_trailing_snap_share.sql); 4 had the lowest error and
+          highest correlation to the following game's actual snap share.
+      - name: trailing_games_used
+        description: How many of the 4 target games actually had real snap_share data for this player -- fewer than 4 means limited recent history (e.g. a rookie or an in-season call-up).
+      - name: bye_week
+        description: The player's team's bye week for the current season, derived from ESPN's public scoreboard API (ingestion/fetch_schedule.py, int_bye_weeks.sql) -- whichever week the team doesn't appear in the schedule at all.
+      - name: season_sos_avg_points_allowed
+        description: >
+          Full-season strength of schedule: average, across all 17 of the
+          player's current-season opponents, of how many points that
+          opponent's defense has allowed to this position over a 3-season
+          trailing window (see season_sos_rank for why 3 seasons).
+      - name: season_sos_rank
+        description: >
+          Rank of season_sos_avg_points_allowed among players at the same
+          position (1 = toughest full-season schedule, higher = easier).
+          Teammates tie, and every player at the position counts, including
+          ones who are not on the board, so ranks skip and run far past 32
+          (into the 400s for WR in 2026).
+          Uses a 3-season trailing average per opponent, not just last
+          season -- backtested trailing windows of 1-4 seasons of
+          fct_defense_vs_position against the following season's real
+          value across all of 2018-2025: unlike an individual's snap
+          share, a team defense's quality persists more year to year
+          (scheme/front-office continuity), so accuracy improved
+          monotonically with more history (1yr MAE 2.66 -> 3yr MAE 2.26),
+          with diminishing returns past 3 seasons.
+      - name: season_sos_opponents_matched
+        description: How many of the player's 17 scheduled opponents actually had a matching fct_defense_vs_position row (out of 17) -- lower means season_sos figures are based on partial data.
+      - name: oline_ratings_season
+        description: >
+          Which Madden ratings season oline_avg_pass_block/
+          oline_avg_run_block reflect (from
+          theedgepredictor/nfl-madden-data via
+          ingestion/fetch_madden_oline_ratings.py) -- whatever the newest
+          available file is, not necessarily the current season. That
+          source's own update workflow only runs a few times a year
+          (Aug/Sept, around a new Madden edition's release), so this can
+          lag by several months; check this column rather than assuming
+          it matches season.
+      - name: oline_avg_pass_block
+        description: >
+          Average Pass Block rating of the player's team's estimated 5
+          starting offensive linemen (the 5 highest Overall-Rating O-line
+          players on the team, per int_madden_oline_team_ratings.sql --
+          the source has no explicit starter flag or LT/LG/C/RG/RT
+          breakdown, only a generic "OL" position). Shown for every
+          player regardless of position, not just QB/WR -- useful context
+          for pass-catchers and QBs (more pass-block quality generally
+          means more clean pocket time / fewer sacks) as well as anyone
+          curious about a team's overall O-line strength.
+      - name: oline_avg_run_block
+        description: >
+          Same as oline_avg_pass_block but for Run Block rating -- most
+          relevant for RBs (better run blocking generally supports higher
+          yards per carry / goal-line efficiency), shown for every player
+          for the same reason.
+      - name: handcuff_for
+        description: >
+          RB-only: if this player is the #2 player on the Sleeper depth
+          chart at RB for their team, and there's a clear #1 on the same
+          team, this is that #1's full_name -- the classic fantasy
+          "handcuff" (whoever inherits the starter's volume if they're
+          hurt). Null for everyone else, including non-RBs and RB1s
+          themselves. Not extended to other positions -- a backup
+          WR/TE/QB rarely steps into anything close to a starter's full
+          role the way a backup RB does.
+      - name: projected_points_per_game
+        description: >
+          Average projected points per game across all of the current
+          season's projected weeks (not just week 1) -- an earlier version
+          of this column took only the single earliest not-yet-played
+          week's projection, which is one game's signal, not a season
+          outlook. Null if Sleeper hasn't projected this player at all yet
+          (e.g. a late-added rookie) -- see projected_points for the value
+          with a fallback applied.
+      - name: weeks_projected
+        description: How many weeks of the current season actually have a projection for this player -- the denominator behind projected_points_per_game.
+      - name: last_season_games_played
+        description: >
+          Prior season's games played (fct_player_season) -- the sample
+          size behind last_season_points_per_game. Below 4, that PPG is
+          NOT trusted as a projected_points fallback (see
+          projected_points) since a 1-2 game sample can be wildly
+          unrepresentative -- caught directly: Jameis Winston's 2-game
+          2025 sample (12.04 + 33.24 points) averaged to 22.64 and ranked
+          #1 QB overall despite having zero real 2026 projection.
+      - name: last_season_total_points
+        description: Prior season's total actual fantasy points (fct_player_season), used as the fallback basis for projected_points when there's no current-season projection yet (subject to the same last_season_games_played 4-game gate).
+      - name: last_season_points_per_game
+        description: >
+          Prior season's points-per-game, shown here as raw historical fact
+          regardless of sample size. NOT necessarily what feeds
+          projected_points's fallback -- that only trusts this value when
+          last_season_games_played >= 4; below that, projected_points
+          falls back to nothing rather than an unrepresentative small-
+          sample average.
+      - name: last_season_points_stddev
+        description: Prior season's week-to-week standard deviation of actual points (from fct_player_season) -- a consistency/volatility read. Low stddev with a similar PPG signals a safer weekly floor than a boom/bust player with the same average.
+      - name: last_season_projected_points_per_game
+        description: Prior season's total_projected_points (fct_player_season) divided by the same games_played used for last_season_points_per_game -- a directly comparable per-game projection figure.
+      - name: last_season_avg_pts_vs_projected
+        description: >
+          last_season_points_per_game minus last_season_projected_points_per_game
+          -- how much a player over/under-performed their per-game projection
+          last season, on average. Positive = outperformed projections
+          (potential value/breakout signal), negative = underperformed
+          (potential bust-risk signal).
+      - name: espn_percent_owned
+        description: ESPN's live roster-ownership percentage for this player -- a rough popularity/relevance signal, not ADP itself.
+      - name: injury_status_espn
+        description: ESPN's own current injury designation, independent of Sleeper's injury_status -- useful as a cross-check between the two.
+      - name: avg_adp
+        description: >
+          Mean ADP across whichever of 3 independent live sources matched
+          this player -- Sleeper's own live ADP (stat_name 'adp_dd_ppr' off
+          the same /projections/nfl/{season}/{week} payload
+          projected_points comes from, taken as a median across all real
+          non-sentinel weeks rather than one noisy week -- see the `adp`
+          CTE in fct_draft_board.sql), fantasyfootballcalculator.com's free
+          API (ingestion/fetch_adp_ffc.py), and ESPN's unofficial fantasy
+          API (ingestion/fetch_adp_espn.py). The 3 per-source columns and
+          adp_min/adp_median/adp_max used to be exposed individually; kept
+          the sources themselves but collapsed the display down to just
+          this average, since avg_rank/avg_adp plus landmine_score (their
+          divergence) cover what actually matters for a draft decision.
+      - name: avg_rank
+        description: >
+          Mean expert-consensus rank across whichever of 4 columns matched
+          this player, all from the same manually-refreshed JuiceBoxOne
+          community Google Sheet (ingestion/load_community_rankings.py,
+          matched by normalized name in
+          int_community_rankings_matched.sql): Yahoo PPR rank, FantasyPros
+          consensus rank, ESPN PPR mock-draft rank, and the sheet's own
+          Sleeper-PPR rank (which is a genuine, confirmed disagreement with
+          avg_adp's live Sleeper ADP pull, not a pipeline bug -- likely
+          platform-specific user behavior on Sleeper's own draft rooms).
+      - name: landmine_score
+        description: >
+          avg_rank minus adp_median -- transparent, re-derivable
+          replacement for the community sheet's own opaque 0-10 landmine
+          score. Positive = the market is drafting this player earlier
+          than experts rank them (a "reach"); negative = drafted later
+          than experts rank them (a value pick). Same units as both
+          inputs (pick/rank number), so +20 means "drafted 20 spots
+          earlier than expert consensus."
+      - name: vorp_replacement_points
+        description: >
+          "Replacement level" for this player's position: the
+          projected_points of whoever's the best player at that position
+          NOT startable anywhere leaguewide, i.e. ranked leaguewide_starters
+          + 1 (see int_league_roster_construction.sql -- leaguewide starter
+          counts are derived from this league's real roster_positions, not
+          a hardcoded assumption; FLEX-type slots are split evenly across
+          their eligible positions, a stated modeling choice, not something
+          empirically backtestable). This is the baseline vorp is measured
+          against.
+      - name: vorp
+        description: >
+          Value-based drafting (VBD) score: projected_points minus
+          vorp_replacement_points. Unlike position_rank/position_tier
+          (within-position only), vorp is comparable ACROSS positions --
+          it's how much better this player is than the best player you
+          could still get for free at the same position, which is what
+          actually determines relative draft priority between, say, a RB
+          and a WR.
+      - name: position_rank
+        description: This player's rank within their own position by projected_points (1 = best at that position) -- the basis position_tier's gap detection runs on.
+      - name: position_tier
+        description: >
+          Gap-based tier within this player's position (1 = best tier).
+          Not fixed-size buckets -- a new tier starts whenever the
+          RELATIVE drop in projected_points from the player ranked just
+          above (as a % of that player's points, not raw points) exceeds
+          tier_gap_relative_threshold (0.03 in dbt_project.yml). A
+          relative gap was necessary because this data declines smoothly
+          with no dramatic point-value cliffs -- tried an absolute-points
+          threshold first (population stddev: almost never tripped; a
+          position-wide average gap: collapsed the whole top of the board
+          into one tier while over-fragmenting the middle) before landing
+          on this. The 0.03 threshold itself is NOT empirically
+          backtested like this project's trailing windows are -- there's
+          no ground truth to validate a tier boundary against -- it was
+          hand-tuned by inspection against real current-season
+          projections, restricted to each position's top 40 (the visible
+          range on the Draft Tiers tab). Raise it for fewer/bigger tiers,
+          lower it for more/finer ones.
+        tests:
+          - accepted_range:
+              min_value: 1
+              max_value: 50
+
+  - name: fct_defense_vs_position
+    description: >
+      Season-to-date strength-of-schedule / matchup difficulty: average
+      fantasy points a defense has allowed to a position, per game played
+      so far. Grain (defense_team, season, position). Not tied to a
+      specific upcoming opponent/week -- there's no NFL schedule source
+      wired in, so this answers "is this defense tough or soft against
+      this position in general," not "what does Team X's next opponent
+      rank." Built from ingestion/backfill_stats.py's opponent capture (see
+      raw_weekly_matchups) via int_points_allowed_by_matchup.sql.
+    columns:
+      - name: defense_team
+        tests: [not_null]
+      - name: season
+        tests: [not_null]
+      - name: difficulty_rank
+        description: 1 = stingiest/toughest matchup for that position that season; higher = allows more points = an easier matchup for the offense.
+        tests:
+          - accepted_range:
+              min_value: 1
+              max_value: 32

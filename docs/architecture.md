@@ -5,7 +5,7 @@ How data moves from sources to a lineup recommendation, and where each piece run
 ## Data flow
 
 ```
-sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
+sports_db (BigQuery, read only)         draft helper, draft/ (BigQuery)
   dev_staging: schedules, player stats,   ff_marts: Sleeper projected points,
   team stats, play-by-play, rosters,      league-scored actual points
   injuries history
@@ -54,7 +54,7 @@ sports_db (BigQuery, read only)         draft helper (BigQuery, read only)
 
 | Layer | Where | Holds | Rebuilt by |
 |---|---|---|---|
-| Sources | sports_db, draft helper | nflverse and Sleeper history | those repos' pipelines |
+| Sources | sports_db, `draft/` | nflverse and Sleeper history | sports_db's pipeline; `draft/ingestion/`, by hand |
 | Tables | `dbt/` -> BigQuery `nflm_dev` | joins, red-zone counts, crosswalk | `dbt build` |
 | Cache | `data/cache/*.parquet` | local copies of the dbt tables, Sleeper players | first read, or `--refresh` |
 | Features and models | `src/nfl_model/` | everything time-weighted or fit | every run, in memory |
@@ -106,6 +106,15 @@ See `deploy/README.md` and decision 0010.
 7. Put real scores on finished games and lock started players (0022). Pick the best lineup, list close
    calls and waiver targets, write CSVs, and post to Discord with `--discord`.
 
+**`nflm scout`** reads the league's past drafts from Sleeper and that season's ADP, and writes a page of each
+member's habits to `output/scout/` (`scout.py`, see `docs/scouting-report.md`).
+
+**`nflm draft-odds`** fits the pick model on the league's earlier drafts and simulates the picks before your next
+turns (`lasts.py`, `draft_odds.py`, decision 0025). `nflm lasts-backtest` tests it.
+
+**`nflm draft-sim`** uses the same setup to simulate every remaining pick and writes a page (`draft_sim.py`,
+decision 0026).
+
 **`nflm log-projections`** re-reads BigQuery, runs steps 1 to 6 for the league in `.env`, and appends every player's
 row to `nflm_raw.projection_snapshots` for the forward test (decision 0019).
 
@@ -129,6 +138,7 @@ built exactly like backtest features.
 | BigQuery | dbt and table reads | ADC | commands stop; cached Parquet still works offline |
 | Sleeper API | league, rosters, projections, players, trending | none | retried 4 times, then the command stops |
 | Kalshi API | live spread and total ladders, hourly line and prop snapshots | none | live: falls back to nflverse lines, prints a note. Recorder: posts to Discord, retries next hour |
+| FantasyFootballCalculator API | past and current ADP for `nflm scout` and `nflm draft-odds`, cached | none | the command stops |
 | Discord webhook | lineup posts, refresh and recorder alerts | webhook URL, or Secret Manager | prints to the log instead |
 
 ## Configuration

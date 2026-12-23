@@ -1,6 +1,6 @@
 # 0001. A separate repo that reads sports_db and the draft helper
 
-- Status: Accepted
+- Status: Accepted, amended by 0024
 - Date: 2026-10-21
 
 ## Context

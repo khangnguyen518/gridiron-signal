@@ -88,6 +88,31 @@ def matchups(league_id: str, week: int) -> list[dict]:
     return _get(f"/v1/league/{league_id}/matchups/{week}")
 
 
+def drafts(league_id: str) -> list[dict]:
+    """The league's drafts: draft_id, status, season, type."""
+    return _get(f"/v1/league/{league_id}/drafts")
+
+
+def draft(draft_id: str) -> dict:
+    """One draft: type, status, season, settings (teams, rounds), draft_order, slot_to_roster_id."""
+    return _get(f"/v1/draft/{draft_id}")
+
+
+def traded_picks(draft_id: str) -> list[dict]:
+    """Traded picks of a draft: round, roster_id (whose pick it was), owner_id (whose it is now)."""
+    return _get(f"/v1/draft/{draft_id}/traded_picks")
+
+
+def draft_picks(draft_id: str) -> list[dict]:
+    """Picks made so far: pick_no, round, roster_id, picked_by (user_id), player_id, is_keeper, metadata."""
+    return _get(f"/v1/draft/{draft_id}/picks")
+
+
+def transactions(league_id: str, week: int) -> list[dict]:
+    """Trades, waivers and free agent moves: status, adds (player_id -> roster_id). Week 0 is preseason."""
+    return _get(f"/v1/league/{league_id}/transactions/{week}")
+
+
 def projections(season: int, week: int) -> list[dict]:
     """Sleeper's regular-season projections for one week: player_id and projected stats."""
     return _get(f"/projections/nfl/{season}/{week}", params={"season_type": "regular"})

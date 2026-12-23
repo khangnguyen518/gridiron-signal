@@ -34,7 +34,7 @@ sources:
         description: Weekly rosters. Read only for sleeper_id to gsis_id.
 
   - name: ff
-    description: fantasy-football-draft-helper marts. Sleeper projections and league-scored actuals.
+    description: Draft helper marts, built by draft/. Sleeper projections and league-scored actuals.
     database: "{{ env_var('FF_PROJECT', 'gen-lang-client-0525946386') }}"
     schema: "{{ env_var('FF_MARTS', 'ff_marts') }}"
     tables:

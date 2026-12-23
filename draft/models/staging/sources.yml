@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: ff_raw
+    database: gen-lang-client-0525946386
+    dataset: ff_raw
+    tables:
+      - name: raw_players
+      - name: raw_weekly_stats
+      - name: raw_weekly_projections
+      - name: raw_league_scoring_settings
+      - name: raw_adp_ffc
+      - name: raw_weekly_matchups
+      - name: raw_community_rankings
+      - name: raw_schedule
+      - name: raw_adp_espn
+      - name: raw_madden_oline_ratings
+      - name: raw_league_meta

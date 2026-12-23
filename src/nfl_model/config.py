@@ -22,6 +22,8 @@ NFLM_ALERT_WEBHOOK_URL = os.getenv("NFLM_ALERT_WEBHOOK_URL") or None
 NFLM_ALERT_SECRET = os.getenv("NFLM_ALERT_SECRET") or None
 
 CACHE_DIR = ROOT / "data" / "cache"
+# ADP as it was on draft day. Not a cache: the source overwrites it
+ADP_DIR = ROOT / "data" / "adp"
 OUTPUT_DIR = ROOT / "output"
 # The live model: written by `nflm backtest`, committed to deploy it
 MODEL_CARD = ROOT / "model" / "model_card.json"

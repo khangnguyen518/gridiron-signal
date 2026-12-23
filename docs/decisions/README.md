@@ -11,7 +11,7 @@ A new decision gets the next number. A changed decision gets a new record that m
 ## Index
 | # | Decision | Status |
 |---|---|---|
-| 0001 | A separate repo that reads sports_db and the draft helper | Accepted |
+| 0001 | A separate repo that reads sports_db and the draft helper | Accepted, amended by 0024 |
 | 0002 | Kalshi lines live here, not in sports_db | Accepted, amended by 0011 |
 | 0003 | dbt for joins, Python for recency features | Accepted |
 | 0004 | Sleeper to gsis crosswalk from nflverse weekly rosters | Accepted |
@@ -34,6 +34,9 @@ A new decision gets the next number. A changed decision gets a new record that m
 | 0021 | Kickers and team defenses as stat lines from the lines | Accepted |
 | 0022 | Finished games count at their real score, and started players are locked | Accepted |
 | 0023 | Ten thousand simulations, one game at a time | Accepted |
+| 0024 | The draft helper lives in this repo, in draft/ | Accepted |
+| 0025 | Draft odds use ADP alone, fit on the league's own drafts | Accepted |
+| 0026 | Simulate whole drafts with roster spots and overdue players | Accepted |
 
 ## Template
 ```

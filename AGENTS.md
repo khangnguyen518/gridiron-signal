@@ -11,14 +11,14 @@ A change that breaks a decision needs a new record first.
 
 ## Stack
 - Python 3.12 (`.python-version`), managed with uv. `uv.lock` is committed.
-- Warehouse: BigQuery. This repo writes only to `NFLM_GCP_PROJECT.NFLM_DATASET` (default `gen-lang-client-0525946386.nflm_dev`).
+- Warehouse: BigQuery. This repo writes only to `NFLM_GCP_PROJECT.NFLM_DATASET` (default `gen-lang-client-0525946386.nflm_dev`), apart from the recorders (`nflm_raw`) and `draft/` (`ff_raw`, `ff_marts`).
 - Transform: dbt Core with dbt-bigquery, in `dbt/`. Features and models: pandas and scikit-learn, in `src/nfl_model/`. (0003)
-- Auth: Application Default Credentials. No key files.
+- Auth: Application Default Credentials. No key files, except `draft/`, whose `.env` points to a service account key outside the repo.
 - Lint: ruff. Test: pytest.
 
-## Sources (0001, 0002)
+## Sources (0001, 0002, 0024)
 - **sports_db** (`~/projects/sports_db`): nflverse staging in `SPORTS_DB_STAGING` (default `dev_staging`), plus `raw_nfl.rosters_weekly` for Sleeper IDs only. Read only.
-- **fantasy-football-draft-helper**: Sleeper weekly projections and league-scored actuals in `ff_marts`. Read only.
+- **Draft helper** (`draft/`): Sleeper weekly projections and league-scored actuals in `ff_marts`. Read only outside `draft/`. (0024)
 - **Sleeper public API**: league, rosters, users, projections, players (cached a day), trending adds.
 - **Kalshi public API**: NFL spread, total and winner markets, recorded hourly into `nflm_raw` and read live; player props, recorded hourly (0015). Kept here, never loaded into sports_db.
 
@@ -40,6 +40,11 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/live.py`     projections for an upcoming week
 - `src/nfl_model/league.py`   Sleeper lineup, close calls, waivers
 - `src/nfl_model/screen.py`   the start/sit page built after each league run (template `start_sit.html`)
+- `src/nfl_model/scout.py`    how league members draft, from past drafts (template `scout.html`)
+- `src/nfl_model/lasts.py`    chance a player lasts until your next pick (0025)
+- `src/nfl_model/lasts_backtest.py` test of those chances on the league's past drafts
+- `src/nfl_model/draft_odds.py` those chances for a live draft, used by the command and the Live draft tab in `draft/`
+- `src/nfl_model/draft_sim.py` whole-draft simulation page, probabilities for every pick (0026, template `draft_sim.html`)
 - `src/nfl_model/lines.py`    Kalshi ladders to spread and total
 - `src/nfl_model/sleeper.py`  Sleeper API
 - `src/nfl_model/scoring.py`  league scoring
@@ -53,6 +58,7 @@ A change that breaks a decision needs a new record first.
 - `src/nfl_model/simulate.py` game simulation, ranges (0012)
 - `src/nfl_model/sim_backtest.py` calibration and test of the ranges
 - `src/nfl_model/ratings.py`  team ratings from lines, for future games with no line (0020)
+- `draft/`                    draft board: ingestion, its own dbt project (`ff_dbt`), Dash app (0024)
 - `model/model_card.json`     the live model (written by backtest, committed to deploy)
 - `deploy/`                   VM setup scripts, crontab, VM runbook (0010)
 - `tests/`                    pytest
@@ -69,6 +75,10 @@ A change that breaks a decision needs a new record first.
 - Kickers and defenses: `uv run nflm kdef-backtest` (fits on 2010 to S-1, tests 2019-2025 against Sleeper, writes `kdef` into the model card)
 - Simulation ranges: `uv run nflm sim-backtest` (tunes on 2012-2018, tests 2019-2025, writes `sim`, `sim_tails`, `range_mix`, `residual_table` into the model card)
 - Team ratings for future lines: `uv run nflm ratings-backtest` (tunes on 2012-2017, tests 2019-2025, writes `ratings` into the model card)
+- Scouting report: `uv run nflm scout [--user NAME] [--league-id ID]` (writes `output/scout/scout.html`)
+- Draft odds: `uv run nflm draft-odds [--user NAME] [--at-pick N]`; test with `uv run nflm lasts-backtest`
+- Draft simulation: `uv run nflm draft-sim [--user NAME] [--at-pick N] [--sims N]` (writes `output/lasts/draft_sim.html`)
+- Draft board: `cd draft && uv run --group draft python dashboard_app/app.py` (port 8051, see `draft/README.md`)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check src tests --fix && uv run ruff format src tests`
 
@@ -91,18 +101,19 @@ A change that breaks a decision needs a new record first.
 - A tuned value on the edge of its grid means the grid is too narrow. Widen it and rerun.
 
 ## Data rules
-- Never write to sports_db or the draft helper's datasets.
+- Never write to sports_db. Only code in `draft/` writes to `ff_raw` and `ff_marts`.
 - `nflm_raw` is append-only and shared by every environment. Never update, delete or truncate it. (0011)
 - Select named columns from sports_db raw tables. Never `select *` from raw.
 - A Sleeper ID that maps to two gsis IDs, or the reverse, is dropped, never guessed. (0004)
 
 ## Secrets
-- `.env` holds config and your league ID. It is gitignored. Never print it.
+- `.env` and `draft/.env` hold config and your league ID. Both are gitignored. Never print them.
+- The repo is public: no league IDs or member names in committed files.
 - No API keys are needed. Sleeper and Kalshi reads are public.
 
 ## Git
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
-- Generated outputs stay in `output/` and `data/cache/`, both gitignored.
+- Generated outputs stay in `output/` and `data/cache/`, both gitignored. `data/adp/` is gitignored too, but holds draft-day ADP that cannot be fetched again: never delete it. (0025)
 - `model/model_card.json` is committed on purpose: committing it deploys a new model to the VM.
 
 ## Environments (0010)
