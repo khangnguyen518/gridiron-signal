@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import requests
 import dash
+import flask
 from dash import ALL, ctx, dcc, html
 from dash.dependencies import Input, Output, State
 from dotenv import load_dotenv
@@ -990,6 +991,29 @@ def navigate_to_drilldown_from_live_draft(active_cell, virtual_data, raw_data):
     rows = virtual_data if virtual_data is not None else raw_data
     player_name = rows[active_cell["row"]]["full_name"]
     return _navigate_to_player(player_name)
+
+
+# ------------------------------------------------------------------ Hover card
+# Once at startup, since position ranks need every player. player_week does not change while running.
+SEASON_STATS = compute_season_stats(player_week)
+SEASON_STATS = SEASON_STATS[SEASON_STATS["games_played"] > 0].sort_values("season")
+
+
+@app.server.route("/player-card")
+def player_card():
+    """The card assets/hover.js shows for a hovered name. Without a season, the last one he played."""
+    name = flask.request.args.get("name", "")
+    rows = player_week[player_week["full_name"] == name].sort_values(["season", "week"])
+    if rows.empty:
+        return "", 404
+    latest = rows.iloc[-1]
+    seasons = SEASON_STATS[SEASON_STATS["player_id"] == latest["player_id"]]
+    season = flask.request.args.get("season", type=int)
+    if season is None:
+        season = int(seasons["season"].max()) if len(seasons) else CURRENT_SEASON
+    weeks = rows[(rows["season"] == season) & (rows["player_id"] == latest["player_id"])]
+    team = latest["team"] if pd.notna(latest["team"]) else ""
+    return ui.player_card(name, latest["position"], team, season, weeks, seasons)
 
 
 # --------------------------------------------------------------------- Layout

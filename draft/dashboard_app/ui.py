@@ -1,6 +1,8 @@
 """How the draft board looks: controls, tables, tiers and chart styling. No data access, so it can be
 tested without BigQuery. Colors live in assets/board.css and follow the system's light or dark setting."""
 
+from html import escape
+
 from dash import dash_table, dcc, html
 
 POSITION_ORDER = ["QB", "RB", "WR", "TE", "K", "DEF"]
@@ -227,6 +229,64 @@ def tier_list(players):
         head = html.Div([html.H3(f"Tier {int(tier)}"), html.P(f"{span} a game", className="soft small")])
         rows.append(html.Div([head, html.Div(buttons, className="tier-players")], className="tier"))
     return rows
+
+
+def _week_chart(weeks, width=300, height=72):
+    """Actual points as bars from zero, projected points as a dashed line. A week he missed has no bar."""
+    last = max(int(weeks["week"].max()), 17)
+    top = max(weeks[["actual_points", "projected_points"]].max().max(), 1)
+    step = width / last
+    y = lambda v: height - max(v, 0) / top * (height - 4)  # noqa: E731
+    bars, runs, before = [], [], None
+    for w in weeks.sort_values("week").itertuples():
+        x = (w.week - 1) * step
+        if w.actual_points == w.actual_points:
+            bars.append(f'<rect class="act" x="{x + 1.5:.1f}" y="{y(w.actual_points):.1f}" width="{step - 3:.1f}" '
+                        f'height="{height - y(w.actual_points):.1f}" rx="2"/>')
+        if w.projected_points == w.projected_points:
+            if before != w.week - 1:
+                runs.append([])
+            runs[-1].append(f"{x + step / 2:.1f},{y(w.projected_points):.1f}")
+            before = w.week
+    lines = [f'<polyline class="proj" points="{" ".join(r)}"/>' for r in runs]
+    ticks = [f'<text x="{(n - 0.5) * step:.1f}" y="{height + 15}">{n}</text>' for n in (1, 5, 9, 13, 17)]
+    return (f'<svg viewBox="0 0 {width} {height + 18}" aria-hidden="true">'
+            f'<line class="base" x1="0" x2="{width}" y1="{height}" y2="{height}"/>{"".join(bars + lines + ticks)}</svg>')
+
+
+def _season_chart(seasons, width=300, height=44):
+    top = max(seasons["points_per_game"].max(), 1)
+    step = width / 5
+    out = []
+    for i, s in enumerate(seasons.itertuples()):
+        h = max(s.points_per_game, 0) / top * height
+        mid = i * step + step / 2
+        out.append(f'<rect class="act" x="{mid - 14:.1f}" y="{16 + height - h:.1f}" width="28" height="{h:.1f}" rx="3"/>'
+                   f'<text class="val" x="{mid:.1f}" y="{11 + height - h:.1f}">{s.points_per_game:.1f}</text>'
+                   f'<text x="{mid:.1f}" y="{height + 31}">{int(s.season)}</text>')
+    return f'<svg viewBox="0 0 {width} {height + 35}" aria-hidden="true">{"".join(out)}</svg>'
+
+
+def player_card(name, position, team, season, weeks, seasons):
+    """The card shown when hovering a player's name, as HTML. `weeks` is his season by week, `seasons` his
+    stats for each season he played, oldest first."""
+    out = [f"<h3>{escape(name)}</h3><p class='soft small'>{escape(', '.join(x for x in (position, team) if x))}</p>"]
+    now = seasons[seasons["season"] == season]
+    if now.empty:
+        out.append(f"<p class='gap'>No games played in {season}.</p>")
+    else:
+        s = now.iloc[0]
+        items = [("Points a game", f"{s['points_per_game']:.1f}"), (f"{position} rank", f"{s['positional_rank']:.0f}"),
+                 ("Games", f"{s['games_played']:.0f}")]
+        if s["points_stddev"] == s["points_stddev"]:
+            items.append(("Swing", f"{s['points_stddev']:.1f}"))
+        out.append("<dl>" + "".join(f"<div><dt>{escape(k)}</dt><dd>{v}</dd></div>" for k, v in items) + "</dl>")
+    if weeks[["actual_points", "projected_points"]].notna().any().any():
+        key = "<span class='key'>Projected</span>" if weeks["projected_points"].notna().any() else ""
+        out.append(f"<h4><span>{season} points by week</span>{key}</h4>{_week_chart(weeks)}")
+    if len(seasons) > 1:
+        out.append(f"<h4>Points a game by season</h4>{_season_chart(seasons.tail(5))}")
+    return "".join(out)
 
 
 def picks_so_far(picks):

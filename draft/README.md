@@ -29,8 +29,8 @@ findings), see [ARCHITECTURE.md](ARCHITECTURE.md).
 - dbt marts: per-game (`fct_player_week`), per-season (`fct_player_season`),
   defense-vs-position matchup difficulty (`fct_defense_vs_position`), and a
   draft board with gap-based auto-tiering (`fct_draft_board`).
-- Dash app with 5 tabs: Board, Tiers, Player, Season stats, Live draft. Follows
-  your system's light or dark setting.
+- Dash app with 5 tabs: Board, Tiers, Player, Season stats, Live draft. Hover a
+  player's name for a quick card. Follows your system's light or dark setting.
 - An offline, non-production modeling script (`modeling/`) that backtests
   whether a regression model can beat Sleeper's own projections -- see
   ARCHITECTURE.md for the (currently negative) results.

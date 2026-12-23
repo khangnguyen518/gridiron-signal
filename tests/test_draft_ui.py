@@ -75,3 +75,36 @@ def test_every_board_column_is_explained():
     assert shown.tooltip_header["injury_rate"] == ui.HELP["injury_rate"]
     assert shown.tooltip_header["vorp"] == "other" != ui.HELP["vorp"]
     assert len(ui.glossary(everything).children[1].children) == len(everything) - 2
+
+
+def test_player_card_shows_the_season_and_skips_missed_weeks():
+    nan = float("nan")
+    weeks = pd.DataFrame(
+        {
+            "week": [1, 2, 3, 5],
+            "actual_points": [10.0, nan, 20.0, -1.0],
+            "projected_points": [12.0, nan, 14.0, 15.0],
+        }
+    )
+    seasons = pd.DataFrame(
+        {"season": [2025, 2026], "points_per_game": [9.0, 9.7], "positional_rank": [20, 12], "games_played": [16, 3],
+         "points_stddev": [5.0, nan]}
+    )  # fmt: skip
+    card = ui.player_card("A <b>'s", "RB", "DET", 2026, weeks, seasons)
+    assert "<b>" not in card and "RB, DET" in card
+    assert "<dd>9.7</dd>" in card and "<dd>12</dd>" in card and "nan" not in card and "Swing" not in card
+    week_chart, season_chart = card.split("<svg")[1:]
+    assert week_chart.count("<rect") == 3 and week_chart.count("<polyline") == 3
+    assert 'height="-' not in week_chart
+    assert season_chart.count("<rect") == 2
+
+
+def test_player_card_without_games():
+    weeks = pd.DataFrame(
+        {"week": [1, 2], "actual_points": [None, None], "projected_points": [8.0, 9.0]}, dtype=float
+    )
+    seasons = pd.DataFrame(
+        columns=["season", "points_per_game", "positional_rank", "games_played", "points_stddev"]
+    )
+    card = ui.player_card("Rookie", "WR", "", 2026, weeks, seasons)
+    assert "No games played in 2026." in card and "<polyline" in card and "<rect" not in card
