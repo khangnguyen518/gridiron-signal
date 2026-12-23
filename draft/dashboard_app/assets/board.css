@@ -95,11 +95,11 @@ details.words dt{font-weight:600}details.words dd{color:var(--soft)}
 .peek h4{display:flex;justify-content:space-between;margin:12px 0 4px}
 .peek .gap{margin-top:10px}
 .peek .key::before{content:"";display:inline-block;width:16px;margin-right:6px;vertical-align:middle;border-top:2px dashed #d9742f}
-.peek svg{display:block;width:100%;height:auto}
+.peek svg{display:block;overflow:visible;width:100%;height:auto}
 .peek .act{fill:#1f9d63}.peek .proj{fill:none;stroke:#d9742f;stroke-width:2;stroke-dasharray:4 3}
 .peek .base{stroke:var(--line)}
-.peek .off.act{opacity:.45}.peek .yr:not(.off){fill:var(--ink);font-weight:600}
-.peek text{fill:var(--soft);font-size:12px;text-anchor:middle}.peek .val{fill:var(--ink)}
+.peek .off.act{opacity:.45}.peek :is(.yr,.tm):not(.off){fill:var(--ink);font-weight:600}
+.peek text{fill:var(--soft);font-size:12px;text-anchor:middle}.peek .tm{font-size:11px}.peek .val{fill:var(--ink)}
 
 /* Tiers */
 .tier{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 24px;padding:18px 0;border-top:1px solid var(--line)}

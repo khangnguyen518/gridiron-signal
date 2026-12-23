@@ -173,7 +173,9 @@ tested against results.
 ## Dashboard (`dashboard_app/app.py`)
 
 Single-file Dash app, loads all 4 marts into pandas at import time (no
-per-request BigQuery calls). `ui.py` holds the controls, tables, tiers and chart
+per-request BigQuery calls). The marts hold a player's current team for every
+season, so it also reads each season's real team, or teams after a trade, from
+`stg_weekly_matchups` for the season stats and the player card. `ui.py` holds the controls, tables, tiers and chart
 styling and reads no data, so `tests/test_draft_ui.py` covers it without BigQuery.
 Column explanations live once, in `ui.HELP`: they show when hovering a column
 name and in the Board's "What the columns mean" list. Add an entry there for any
@@ -193,7 +195,7 @@ the season's key numbers, points by week and points a game by season.
 `assets/hover.js` fetches it from the app's `/player-card` route and `ui.player_card`
 draws it. It shows the last season the player played, or the chosen season on
 Season stats, and always counts every week. The left and right arrow keys step
-through the seasons he played. Touch screens have no hover, so
+through the seasons he played. Each season shows the team he played for then. Touch screens have no hover, so
 tapping a name opens the Player tab as before.
 
 **"Ignore Last Game" toggle** -- a real design wrinkle: `fct_draft_board`'s

@@ -88,7 +88,7 @@ def test_player_card_shows_the_season_and_skips_missed_weeks():
     )
     seasons = pd.DataFrame(
         {"season": [2025, 2026], "points_per_game": [9.0, 9.7], "positional_rank": [20, 12], "games_played": [16, 3],
-         "points_stddev": [5.0, nan]}
+         "points_stddev": [5.0, nan], "team": ["CAR/SF", "DET"]}
     )  # fmt: skip
     card = ui.player_card("A <b>'s", "RB", "DET", 2026, weeks, seasons)
     assert "<b>" not in card and "RB, DET" in card
@@ -97,11 +97,14 @@ def test_player_card_shows_the_season_and_skips_missed_weeks():
     assert week_chart.count("<rect") == 3 and week_chart.count("<polyline") == 3
     assert 'height="-' not in week_chart
     assert season_chart.count("<rect") == 2 and season_chart.count("act off") == 1
+    assert ">CAR/SF</text>" in season_chart
+    before = ui.player_card("A", "RB", "DET", 2025, weeks, seasons)
+    assert "RB, CAR/SF (now DET)" in before and "(now" not in card
     assert "data-season='2026' data-seasons='2025,2026'" in card
 
 
 def test_season_chart_always_includes_the_shown_season():
-    seasons = pd.DataFrame({"season": range(2018, 2027), "points_per_game": 10.0})
+    seasons = pd.DataFrame({"season": range(2018, 2027), "points_per_game": 10.0, "team": "SF"})
     years = lambda season: [y for y in range(2018, 2027) if f">{y}<" in ui._season_chart(seasons, season)]
     assert years(2026) == years(2022) == [2022, 2023, 2024, 2025, 2026]
     assert years(2020) == [2020, 2021, 2022, 2023, 2024]

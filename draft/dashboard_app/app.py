@@ -170,6 +170,23 @@ player_season = round2(clean_numeric(load("fct_player_season")))
 defense_vs_position = round2(clean_numeric(load("fct_defense_vs_position")))
 
 
+def load_season_teams():
+    """The team or teams each player played for in a season, in order, like "CAR/SF". The marts hold
+    today's team for every season; the weekly matchups hold the real one."""
+    rows = client.query(f"""
+        SELECT player_id, season, m.team
+        FROM `{PROJECT}.{DATASET}.stg_weekly_matchups` AS m
+        INNER JOIN `{PROJECT}.{DATASET}.fct_player_week` AS w USING (player_id, season, week)
+        WHERE w.actual_points IS NOT NULL
+        GROUP BY player_id, season, m.team
+        ORDER BY player_id, season, MIN(week)
+    """).to_dataframe()
+    return rows.groupby(["player_id", "season"])["team"].agg("/".join).to_dict()
+
+
+SEASON_TEAMS = load_season_teams()
+
+
 def _compute_tier_summary(board_df):
     """Tier composition (which players belong to which tier, and the PPG
     range each tier spans) is fixed for the season -- only WHICH of those
@@ -300,6 +317,8 @@ def compute_season_stats(pw, exclude_last_game=False):
     g["positional_rank"] = g.groupby(["season", "position"])["total_actual_points"].rank(
         ascending=False, method="min"
     )
+    keys = zip(g["player_id"], g["season"])
+    g["team"] = [SEASON_TEAMS.get(k, now) for k, now in zip(keys, g["team"])]
     return round2(g)
 
 
@@ -1013,8 +1032,9 @@ def player_card():
         season = int(seasons["season"].max()) if len(seasons) else CURRENT_SEASON
     weeks = rows[(rows["season"] == season) & (rows["player_id"] == latest["player_id"])]
     team = latest["team"] if pd.notna(latest["team"]) else ""
-    if team and season < latest["season"]:
-        team = f"now {team}"  # fct_player_week holds today's team for every season
+    if len(seasons) and seasons["season"].iloc[-1] == CURRENT_SEASON:
+        # his latest game is fresher than the player list, which misses trades since it was last loaded
+        team = seasons["team"].iloc[-1].split("/")[-1]
     return ui.player_card(name, latest["position"], team, season, weeks, seasons)
 
 

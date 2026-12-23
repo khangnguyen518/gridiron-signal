@@ -268,17 +268,22 @@ def _season_chart(seasons, season, width=300, height=44):
         on = "" if s.season == season else " off"
         out.append(f'<rect class="act{on}" x="{mid - 14:.1f}" y="{16 + height - h:.1f}" width="28" height="{h:.1f}" rx="3"/>'
                    f'<text class="val" x="{mid:.1f}" y="{11 + height - h:.1f}">{s.points_per_game:.1f}</text>'
-                   f'<text class="yr{on}" x="{mid:.1f}" y="{height + 31}">{int(s.season)}</text>')
-    return f'<svg viewBox="0 0 {width} {height + 35}" aria-hidden="true">{"".join(out)}</svg>'
+                   f'<text class="yr{on}" x="{mid:.1f}" y="{height + 31}">{int(s.season)}</text>'
+                   f'<text class="tm{on}" x="{mid:.1f}" y="{height + 45}">{escape(s.team)}</text>')
+    return f'<svg viewBox="0 0 {width} {height + 49}" aria-hidden="true">{"".join(out)}</svg>'
 
 
 def player_card(name, position, team, season, weeks, seasons):
-    """The card shown when hovering a player's name, as HTML. `weeks` is his season by week, `seasons` his
-    stats for each season he played, oldest first. hover.js reads the seasons to step through them."""
+    """The card shown when hovering a player's name, as HTML. `team` is his team today, `weeks` his
+    season by week, `seasons` his stats and team for each season he played, oldest first. hover.js reads the
+    seasons to step through them."""
+    now = seasons[seasons["season"] == season]
+    then = now.iloc[0]["team"] if len(now) else team
+    if team and then.split("/")[-1] != team:
+        then += f" (now {team})"
     years = sorted({int(season), *(int(y) for y in seasons["season"])})
     out = [f"<div data-season='{season}' data-seasons='{','.join(map(str, years))}'>",
-           f"<h3>{escape(name)}</h3><p class='soft small'>{escape(', '.join(x for x in (position, team) if x))}</p>"]
-    now = seasons[seasons["season"] == season]
+           f"<h3>{escape(name)}</h3><p class='soft small'>{escape(', '.join(x for x in (position, then) if x))}</p>"]
     if now.empty:
         out.append(f"<p class='gap'>No games played in {season}.</p>")
     else:
