@@ -99,7 +99,10 @@ behind each also live in `models/marts/schema.yml`):
 `depth_chart_position`, `depth_chart_order`.
 
 **Durability**: `recent_team_games`, `recent_games_missed`, `injury_rate`
--- 3-season trailing games-missed rate. Caveat: this can't distinguish a
+-- games missed / team games over the last 3 completed seasons, counting a
+game as missed when the player has no actual points for it. Each season uses the
+team he appeared with most, and a season he has no rows for is left out of both
+sides. Caveat: this can't distinguish a
 real injury from a healthy scratch or a backup who never earned snaps --
 weight it more for an established starter.
 
@@ -113,7 +116,8 @@ of schedule, averaged across all 17 real opponents, using a **3-season**
 trailing window per opponent's defense-vs-position (backtested 1-4 season
 windows: unlike snap share, defense quality persists more year-to-year, so
 accuracy improved monotonically with more history: 1yr MAE 2.66 → 3yr MAE
-2.26, with diminishing returns past 3 seasons).
+2.26, with diminishing returns past 3 seasons). The rank is among all players at
+the position (1 = hardest), so teammates tie and it runs far past 32.
 
 **Projection**: `projected_points` (final, with fallback applied),
 `projected_points_per_game`, `projected_points_season_total`,
@@ -171,7 +175,9 @@ tested against results.
 Single-file Dash app, loads all 4 marts into pandas at import time (no
 per-request BigQuery calls). `ui.py` holds the controls, tables, tiers and chart
 styling and reads no data, so `tests/test_draft_ui.py` covers it without BigQuery.
-Colors are CSS variables in `assets/board.css`, shared with the simulator and
+Column explanations live once, in `ui.HELP`: they show when hovering a column
+name and in the Board's "What the columns mean" list. Add an entry there for any
+new column. Colors are CSS variables in `assets/board.css`, shared with the simulator and
 scouting pages, and follow the system's light or dark setting. Plotly cannot
 read CSS variables, so the stylesheet also recolors chart text and grid lines.
 

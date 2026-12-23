@@ -66,3 +66,12 @@ def test_flex_tiers_run_across_positions():
     assert [b.id["index"] for b in first] == ["R1", "W1"]
     assert first[0].children[0].children[1].children == " RB1"
     assert list(df["position_tier"]) == [1, 1, 1, 1, 2, 2]
+
+
+def test_every_board_column_is_explained():
+    everything = ui.board_columns(2025)["Everything"]
+    assert [c["id"] for c in everything if c["id"] not in ui.HELP] == ["full_name", "team"]
+    shown = ui.table("t", everything, help={"vorp": "other"}).children
+    assert shown.tooltip_header["injury_rate"] == ui.HELP["injury_rate"]
+    assert shown.tooltip_header["vorp"] == "other" != ui.HELP["vorp"]
+    assert len(ui.glossary(everything).children[1].children) == len(everything) - 2

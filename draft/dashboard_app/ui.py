@@ -76,25 +76,54 @@ def board_columns(last_season):
     return {name: identity + cols for name, cols in {**views, "Everything": everything}.items()}
 
 
-GLOSSARY = [
-    ("Pos", "Rank within the position by projected points."),
-    ("Tier", "Players at one position with similar projections. A new tier starts after a clear drop."),
-    ("VORP", "Projected points a game above the best player at that position who would not start in this league. "
-             "Use it to compare positions."),
-    ("Landmine", "Expert rank minus ADP. Plus means drafters take him earlier than experts would."),
-    ("Snap share", "Average share of the team's snaps over his last four games."),
-    ("Handcuff for", "The starter this running back would replace."),
-    ("Pass and run block", "Madden ratings of his team's likely starting line."),
-    ("Injury rate", "Share of team games missed over the last three seasons."),
-    ("Schedule rank", "Within the position. 1 is the hardest schedule."),
-    ("Swing", "Standard deviation of weekly points. Higher is less steady."),
-]  # fmt: skip
+# What each column means, by column id. Shown when hovering a column name and in the Board's glossary.
+HELP = {
+    "position_rank_display": "Rank within the position by projected points.",
+    "avg_adp": "Average draft position: the mean of Sleeper, ESPN and Fantasy Football Calculator, using whichever "
+               "list the player. Near 1000 means almost nobody drafts him.",
+    "position_tier": "Players at one position with similar projections. A new tier starts when a player projects more "
+                     "than 3% below the one above.",
+    "projected_points": "Projected points a game this season in your league's scoring, from Sleeper. Without a "
+                        "projection, last season's points a game if he played at least 4 games.",
+    "vorp": "Projected points a game above the best player at that position who would not start in this league. "
+            "Use it to compare positions.",
+    "avg_rank": "Average rank from Yahoo, FantasyPros, ESPN and Sleeper, using whichever rank the player.",
+    "landmine_score": "Expert rank minus the median ADP. Plus means drafters take him earlier than experts would.",
+    "injury_status": "Sleeper's injury label when the data was last loaded.",
+    "bye_week": "The week his team does not play.",
+    "depth_chart_order": "Place on his team's depth chart at the position. 1 is the starter.",
+    "trailing_snap_share_avg": "Average share of the team's snaps over his last four games with snap data, even if "
+                               "they were last season.",
+    "handcuff_for": "The starter this running back would replace. Only for running backs second on the depth chart.",
+    "oline_avg_pass_block": "Average Madden pass blocking rating of his team's five highest-rated linemen.",
+    "oline_avg_run_block": "Average Madden run blocking rating of his team's five highest-rated linemen.",
+    "injury_rate": "Games missed divided by his team's games, over the last three completed seasons. Any missed game "
+                   "counts, not only injuries, so backups look worse than they are. Blank for rookies.",
+    "season_sos_rank": "1 is the hardest schedule. For each opponent, we take the points a game it allowed to his "
+                       "position over the last three seasons, average them over the season, and rank players at the "
+                       "position. Teammates tie, and every player counts, so the last rank is well above 32.",
+    "last_season_points_per_game": "Points a game last season, in games he played.",
+    "last_season_total_points": "Total points last season.",
+    "last_season_points_stddev": "Standard deviation of weekly points last season. Higher is less steady.",
+    "last_season_avg_pts_vs_projected": "Points a game last season minus his projection. Plus means he beat it.",
+    "positional_rank": "Rank within the position by total points that season.",
+    "games_played": "Games with a stat line.",
+    "total_actual_points": "Total points in your league's scoring.",
+    "points_per_game": "Total points divided by games played.",
+    "points_stddev": "Standard deviation of weekly points. Higher is less steady.",
+    "actual_points": "Points scored that week in your league's scoring.",
+    "snap_share": "Share of the team's snaps he played.",
+    "lasts_next": "Chance he is still there at this pick, your next turn.",
+    "lasts_after": "Chance he is still there at this pick, your turn after next.",
+    "ppg_range": "Lowest to highest projected points a game in the tier.",
+    "availability": "Players still available, out of the tier's total.",
+}  # fmt: skip
 
 
-def glossary():
+def glossary(columns):
     return html.Details(
         [html.Summary("What the columns mean"),
-         html.Dl([html.Div([html.Dt(t), html.Dd(d)]) for t, d in GLOSSARY])],
+         html.Dl([html.Div([html.Dt(c["name"]), html.Dd(HELP[c["id"]])]) for c in columns if c["id"] in HELP])],
         className="words",
     )  # fmt: skip
 
@@ -137,8 +166,9 @@ _SELECTED = {
 }  # fmt: skip
 
 
-def table(id, columns, *, links=False, sort=True, conditional=(), max_height="75vh", **kw):
-    """A table with text on the left, numbers on the right, and a header that stays in view."""
+def table(id, columns, *, links=False, sort=True, conditional=(), max_height="75vh", help=None, **kw):
+    """A table with text on the left, numbers on the right, and a header that stays in view. Hovering a
+    column name shows its HELP; `help` replaces entries that mean something else in this table."""
     text = ["full_name", *(c["id"] for c in columns if c.get("type") != "numeric")]
     text += ["handcuff_for", "injury_status"]
     left = [{"if": {"column_id": c}, "textAlign": "left"} for c in dict.fromkeys(text)]
@@ -153,6 +183,8 @@ def table(id, columns, *, links=False, sort=True, conditional=(), max_height="75
             style_filter={"backgroundColor": "var(--card)", "color": "var(--ink)"},
             style_cell_conditional=left,
             style_header_conditional=[{**c, "justifyContent": "flex-start"} for c in left],
+            # all of HELP, since some tables change columns later
+            tooltip_header={**HELP, **(help or {})}, tooltip_delay=250, tooltip_duration=None,
             style_data_conditional=[*name, _SELECTED, *conditional], **kw,
         ),
         className="table links" if links else "table",

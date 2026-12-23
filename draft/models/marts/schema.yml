@@ -73,7 +73,13 @@ models:
           backups who never earned playing time). Weight this more for an
           established starter than a career backup.
       - name: injury_rate
-        description: recent_games_missed / recent_team_games -- see recent_games_missed's caveat about what "missed" actually captures here.
+        description: >
+          recent_games_missed / recent_team_games over the last 3 completed
+          seasons -- see recent_games_missed's caveat about what "missed"
+          actually captures here. Each season uses the team the player
+          appeared with most. A season with no matchup rows at all for the
+          player is left out of both sides, so a fully missed season does
+          not raise the rate. Null for rookies.
       - name: depth_chart_position
         description: Sleeper's depth chart position group for this player (e.g. "RB"), from the same /v1/players/nfl payload dim_player is built from.
       - name: depth_chart_order
@@ -101,6 +107,9 @@ models:
         description: >
           Rank of season_sos_avg_points_allowed among players at the same
           position (1 = toughest full-season schedule, higher = easier).
+          Teammates tie, and every player at the position counts, including
+          ones who are not on the board, so ranks skip and run far past 32
+          (into the 400s for WR in 2026).
           Uses a 3-season trailing average per opponent, not just last
           season -- backtested trailing windows of 1-4 seasons of
           fct_defense_vs_position against the following season's real

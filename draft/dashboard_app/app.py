@@ -411,7 +411,7 @@ draft_board_tab = html.Div(className="stack", children=[
         ui.table("db-table", BOARD_VIEWS["Value"], links=True, page_size=25,
                  sort_by=[{"column_id": "avg_adp", "direction": "asc"}],
                  conditional=[{"if": {"column_id": "injury_status"}, "color": "var(--low)"}]),
-        ui.glossary(),
+        ui.glossary(BOARD_VIEWS["Everything"]),
     ),
 ])
 
@@ -522,7 +522,7 @@ drilldown_tab = html.Div(className="stack", children=[
                 ("Rec TD", "rec_td", ""), ("Pass att", "pass_att", ""), ("Pass yds", "pass_yd", ""),
                 ("Pass TD", "pass_td", ""), ("Snaps", "snap_share", ".0%"),
             ]
-        ], page_size=20),
+        ], page_size=20, help={"projected_points": "Sleeper's projection for that week, in your league's scoring."}),
         title="Week by week",
     ),
     ui.card(

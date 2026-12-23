@@ -58,6 +58,7 @@ h3{font-size:16px;font-weight:600}
 .wrap .dash-spreadsheet-inner tr th.dash-filter[data-dash-column=full_name]{left:0;z-index:3}
 .wrap .dash-spreadsheet-inner th>div{display:flex;flex-direction:row;align-items:center;gap:4px;justify-content:inherit}
 .wrap .dash-spreadsheet-inner .column-header--sort{color:var(--edge)}
+.wrap .dash-spreadsheet-inner th:hover .column-header--sort,.wrap .dash-spreadsheet-inner .column-header--sort:hover{color:var(--up)!important}
 .wrap .dash-spreadsheet-inner tr:hover td{background-color:var(--fill)!important}
 .wrap .links td[data-dash-column=full_name]:hover .dash-cell-value{text-decoration:underline;text-underline-offset:3px}
 .wrap .dash-spreadsheet-inner input:not([type=radio]):not([type=checkbox]){color:var(--ink)!important;font:inherit!important;font-size:14px!important}
@@ -77,6 +78,13 @@ details.words dt{font-weight:600}details.words dd{color:var(--soft)}
 .wrap .dash-filter--case{display:none!important}
 .wrap .dash-spreadsheet-inner .dash-filter input{padding:0!important}
 .wrap .dash-spreadsheet-inner .column-actions .column-header--sort{margin:0}
+
+/* Column names explain themselves on hover */
+.wrap .dash-spreadsheet-inner th .column-header-name{cursor:help}
+.wrap .dash-table-tooltip{max-width:300px!important;min-width:0!important;width:max-content;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--card)!important;color:var(--ink);font:400 14px/1.45 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-align:left;white-space:normal}
+.wrap .tab-parent{overflow:visible!important}
+.wrap .dash-tooltip{padding:0 14px!important;border:0!important;background:none!important;z-index:20}
+.wrap .dash-tooltip::before,.wrap .dash-tooltip::after{display:none!important}
 
 /* Tiers */
 .tier{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 24px;padding:18px 0;border-top:1px solid var(--line)}
